@@ -10,7 +10,7 @@ import { renderQBank } from "./qbank.js";
 import { renderExams, renderCalcs, renderLogbook, renderDuty, pauseExamTimer } from "./tools.js";
 
 const GOAL_MINS = 15;
-const APK_PATH = "https://github.com/ashcorp7/Internify/releases/download/v1.6/Internify.apk";
+const APK_PATH = "downloads/Internify.apk";
 const APK_VERSION = "v1.6";
 const APK_SIZE = "9.5 MB";
 const APK_SHA256 = "7a95333b29f45dd7448b9995c272dde8569fec0c59706bd320ffd66d0676727e";

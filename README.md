@@ -31,4 +31,4 @@ Full web port of **Internify v1.6** by **AshCorp** with exact feature parity and
 4. Your site will be live at `https://<your-username>.github.io/internify/` — and students can download and install `downloads/Internify.apk` directly from the site!
 
 ## Updating the APK Later
-Upload a newer signed `Internify.apk` as a **GitHub Release** on `ashcorp7/Internify`, then update `APK_PATH`, `APK_VERSION`, `APK_SIZE`, and `APK_SHA256` at the top of `js/app.js`.
+Replace `downloads/Internify.apk` with a newer signed build and update `APK_VERSION`, `APK_SIZE`, and `APK_SHA256` at the top of `js/app.js`.
