@@ -1,0 +1,596 @@
+// Main SPA shell, router, Splash, responsive Study Lamp Welcome, Home Dashboard, APK Download & Profile
+import { Store, Formats } from "./store.js";
+import { AppData, YEARS, YEAR_OPTIONS } from "./data.js";
+import { Icons } from "./icons.js";
+import { playSplash } from "./splash.js";
+import { mountStudyLamp } from "./lamp.js";
+import { renderHistory } from "./history.js";
+import { renderPatients } from "./patients.js";
+import { renderQBank } from "./qbank.js";
+import { renderExams, renderCalcs, renderLogbook, renderDuty, pauseExamTimer } from "./tools.js";
+
+const GOAL_MINS = 15;
+const APK_PATH = "https://github.com/ashcorp7/Internify/releases/download/v1.6/Internify.apk";
+const APK_VERSION = "v1.6";
+const APK_SIZE = "9.5 MB";
+const APK_SHA256 = "7a95333b29f45dd7448b9995c272dde8569fec0c59706bd320ffd66d0676727e";
+const STUDY_ROUTES = new Set(["history", "exam", "patients"]);
+
+const esc = Formats.esc;
+const fmt = Formats.fmtNum;
+
+let route = "home";
+let subId = "";
+let resumedAt = Date.now();
+let unmountLamp = null;
+let toastTimer = null;
+
+function isSetupReady() {
+  const me = Store.getObj("me");
+  return Boolean(me.name && me.college && YEARS[me.year]);
+}
+function plan() {
+  const me = Store.getObj("me");
+  return YEARS[me.year] || YEARS["Final MBBS"];
+}
+function flushStudyTime() {
+  const now = Date.now();
+  if (STUDY_ROUTES.has(route) && resumedAt > 0) {
+    const secs = Math.min(1800, Math.max(0, Math.floor((now - resumedAt) / 1000)));
+    if (secs > 0) {
+      const time = Store.getObj("time");
+      const k = Formats.todayIso();
+      time[k] = (time[k] || 0) + secs;
+      Store.set("time", time);
+    }
+  }
+  resumedAt = now;
+}
+function studiedMins(iso) {
+  return Math.floor((Store.getObj("time")[iso] || 0) / 60);
+}
+function studyStreak() {
+  const d = new Date();
+  const iso = (dt) => `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}-${String(dt.getDate()).padStart(2, "0")}`;
+  if (studiedMins(iso(d)) < GOAL_MINS) d.setDate(d.getDate() - 1);
+  let n = 0;
+  while (studiedMins(iso(d)) >= GOAL_MINS) {
+    n++;
+    d.setDate(d.getDate() - 1);
+  }
+  return n;
+}
+function dayLog(iso = Formats.todayIso()) {
+  return Store.getObj("activity")[iso] || {};
+}
+function recordActivity(task, points, right = 0, tried = 0) {
+  const all = Store.getObj("activity");
+  const k = Formats.todayIso();
+  const d = all[k] || {};
+  const done = Array.isArray(d.done) ? [...d.done] : [];
+  if (!done.includes(task)) done.push(task);
+  all[k] = {
+    done,
+    points: (d.points || 0) + points,
+    right: (d.right || 0) + right,
+    tried: (d.tried || 0) + tried
+  };
+  Store.set("activity", all);
+}
+
+function toast(msg) {
+  const el = document.getElementById("toast");
+  if (!el) return;
+  el.textContent = msg;
+  el.classList.remove("hidden");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.add("hidden"), 2500);
+}
+function copyText(text) {
+  if (navigator.clipboard?.writeText) {
+    navigator.clipboard.writeText(text).then(() => toast("Copied")).catch(() => fallbackCopy(text));
+  } else fallbackCopy(text);
+}
+function fallbackCopy(text) {
+  const ta = document.createElement("textarea");
+  ta.value = text;
+  document.body.appendChild(ta);
+  ta.select();
+  try { document.execCommand("copy"); toast("Copied"); } catch { toast("Copy failed"); }
+  ta.remove();
+}
+
+function openModal(html) {
+  const root = document.getElementById("modal-root");
+  root.innerHTML = `<div class="modal-panel">${html}</div>`;
+  root.classList.remove("hidden");
+  root.onclick = (e) => { if (e.target === root) closeModal(); };
+  return root.querySelector(".modal-panel");
+}
+function closeModal() {
+  document.getElementById("modal-root").classList.add("hidden");
+}
+function confirmModal(title, msg, confirmLabel, onYes) {
+  const p = openModal(`
+    <h3>${esc(title)}</h3>
+    <p class="small muted mb-14">${esc(msg)}</p>
+    <div class="grid-2">
+      <button id="cm-no" class="btn btn-outline">Cancel</button>
+      <button id="cm-yes" class="btn btn-danger">${esc(confirmLabel)}</button>
+    </div>
+  `);
+  p.querySelector("#cm-no").onclick = closeModal;
+  p.querySelector("#cm-yes").onclick = () => { closeModal(); onYes(); };
+}
+function openLightbox(src) {
+  const lb = document.getElementById("lightbox-root");
+  lb.innerHTML = `<img src="${esc(src)}" alt="Zoomed clinical image" /><button class="btn btn-outline">Close</button>`;
+  lb.classList.remove("hidden");
+  lb.onclick = () => lb.classList.add("hidden");
+}
+function openApkInstallGuide() {
+  const p = openModal(`
+    <h3>Install Internify Android APK</h3>
+    <p class="small muted mb-10">Direct download from this site · <strong>${APK_VERSION} · ${APK_SIZE}</strong> · Package: <code>com.ashcorp.internify</code></p>
+    <div class="install-step"><div class="install-num">1</div><div>Tap <strong>Download APK (${APK_SIZE})</strong> below to save <code>Internify.apk</code> to your Android phone or tablet.</div></div>
+    <div class="install-step"><div class="install-num">2</div><div>Open the downloaded file from your browser Downloads or Files app.</div></div>
+    <div class="install-step"><div class="install-num">3</div><div>If Android asks, allow <strong>"Install unknown apps"</strong> for your browser/Files app, then tap <strong>Install</strong> (or <strong>Update</strong> over an older version).</div></div>
+    <div class="install-step" style="border-bottom:0;"><div class="install-num">4</div><div>All <strong>100 virtual patients</strong>, history wizard, exams, calculators &amp; diary work offline inside the app.</div></div>
+    <p class="tiny mono muted mt-6" style="word-break:break-all;">SHA-256: ${APK_SHA256}</p>
+    <div class="grid-2 mt-10">
+      <a class="btn btn-primary" href="${APK_PATH}" download="Internify.apk">${Icons.download} Download APK</a>
+      <button id="ik-close" class="btn btn-outline">Close</button>
+    </div>
+    <button id="ik-sha" class="btn btn-outline btn-sm btn-full mt-6">Copy SHA-256 checksum</button>
+  `);
+  p.querySelector("#ik-close").onclick = closeModal;
+  p.querySelector("#ik-sha").onclick = () => copyText(APK_SHA256);
+}
+
+function toggleTheme() {
+  Store.setDark(!Store.isDark());
+  render();
+}
+function navigate(newRoute, newSub = "") {
+  flushStudyTime();
+  if (newRoute !== "exam" || newSub !== "") pauseExamTimer();
+  route = newRoute;
+  subId = newSub;
+  resumedAt = Date.now();
+  const h = newSub ? `#${newRoute}/${encodeURIComponent(newSub)}` : `#${newRoute}`;
+  if (location.hash !== h) history.replaceState(null, "", h);
+  render(true);
+}
+
+const ctx = {
+  navigate,
+  toast,
+  copyText,
+  openModal,
+  closeModal,
+  confirmModal,
+  openLightbox,
+  plan,
+  dayLog,
+  recordActivity,
+  openApkInstallGuide
+};
+
+function renderChrome(isWelcome) {
+  const topbar = document.getElementById("topbar");
+  const bottom = document.getElementById("bottom-nav");
+  document.body.classList.toggle("welcome-mode", isWelcome);
+
+  if (isWelcome) {
+    topbar.classList.add("hidden");
+    bottom.classList.add("hidden");
+    return;
+  }
+  topbar.classList.remove("hidden");
+  bottom.classList.remove("hidden");
+
+  const showBack = Boolean(subId) || ["data", "exam"].includes(route);
+  topbar.innerHTML = `
+    <div class="topbar-inner">
+      ${showBack ? `<button id="tb-back" class="icon-btn" aria-label="Back">${Icons.back}</button>` : ""}
+      <button id="tb-home" class="brand-btn">
+        <img class="brand-logo" src="assets/ic_brand.png" alt="Internify" />
+        <span class="brand-text"><strong>internify</strong><span>by ashcorp</span></span>
+      </button>
+      <a class="apk-pill-btn" href="${APK_PATH}" download="Internify.apk" title="Download Internify Android APK (${APK_VERSION})">${Icons.download}<span>APK</span></a>
+      <button id="tb-theme" class="icon-btn" aria-label="Toggle theme">${Store.isDark() ? Icons.sun : Icons.moon}</button>
+      <button id="tb-menu" class="icon-btn" aria-label="Menu">${Icons.menu}</button>
+    </div>
+  `;
+  topbar.querySelector("#tb-back")?.addEventListener("click", () => {
+    if (subId) navigate(route, "");
+    else navigate("home", "");
+  });
+  topbar.querySelector("#tb-home").onclick = () => navigate("home", "");
+  topbar.querySelector("#tb-theme").onclick = toggleTheme;
+  topbar.querySelector("#tb-menu").onclick = openMenu;
+
+  const tabs = [
+    ["home", "Home", Icons.home],
+    ["history", "History", Icons.note],
+    ["qbank", "QBank", Icons.qbank],
+    ["patients", "Patients", Icons.chat],
+    ["calc", "Calc", Icons.calc],
+    ["logbook", "Diary", Icons.book]
+  ];
+  const activeTab = ["data", "exam"].includes(route) ? "home" : route === "duty" ? "logbook" : route;
+  bottom.innerHTML = `<div class="bottom-nav-inner">${tabs.map(([id, title, ic]) => `
+    <button class="nav-tab ${activeTab === id ? "active" : ""}" data-nav="${id}">
+      <span class="tab-bar"></span>
+      ${ic}
+      <span>${title}</span>
+    </button>`).join("")}</div>`;
+  bottom.querySelectorAll("[data-nav]").forEach((b) => {
+    b.onclick = () => navigate(b.dataset.nav, "");
+  });
+}
+
+function openMenu() {
+  const items = [
+    ["Home", () => navigate("home")],
+    ["History (EN/HI/MR)", () => navigate("history")],
+    ["QBank (Premium — coming soon)", () => navigate("qbank")],
+    ["Virtual patients (100 cases)", () => navigate("patients")],
+    ["Clinical examination", () => navigate("exam")],
+    ["Calculators (15)", () => navigate("calc")],
+    ["Diary: Logbook", () => navigate("logbook")],
+    ["Diary: Duty & roster", () => navigate("duty")],
+    ["Profile & backup", () => navigate("data")],
+    [`Download Android APK (${APK_VERSION} · ${APK_SIZE})`, () => openApkInstallGuide()],
+    [Store.isDark() ? "Switch to light mode" : "Switch to dark mode", toggleTheme]
+  ];
+  const p = openModal(`
+    <h3>Internify</h3>
+    <div style="margin-bottom:8px;">
+      ${items.map(([lbl], i) => `<button class="modal-list-btn" data-mi="${i}"><span>${esc(lbl)}</span><span class="muted">›</span></button>`).join("")}
+    </div>
+    <button id="mn-close" class="btn btn-outline btn-full">Close</button>
+  `);
+  p.querySelectorAll("[data-mi]").forEach((b) => {
+    b.onclick = () => { closeModal(); items[Number(b.dataset.mi)][1](); };
+  });
+  p.querySelector("#mn-close").onclick = closeModal;
+}
+
+function renderWelcome(root) {
+  const me = Store.getObj("me");
+  const curYr = YEAR_OPTIONS.some((y) => y.id === me.year) ? me.year : "";
+  root.innerHTML = `
+    <div class="welcome-layout">
+      <div class="lamp-col">
+        <canvas id="lamp-canvas"></canvas>
+        <p class="lamp-hint">Tap the lamp to toggle light</p>
+      </div>
+      <div class="welcome-card">
+        <div class="welcome-brand">
+          <img src="assets/ic_brand.png" alt="Internify" />
+          <span>INTERNIFY</span>
+        </div>
+        <h1>Welcome</h1>
+        <p class="welcome-sub">Set up your profile to personalize your study space</p>
+        <label class="w-label" for="w-name">Your name</label>
+        <input id="w-name" class="w-input" placeholder="e.g. Ananya Deshmukh" value="${esc(me.name || "")}" />
+        <label class="w-label" for="w-college">College name</label>
+        <input id="w-college" class="w-input" placeholder="e.g. Grant Medical College" value="${esc(me.college || "")}" />
+        <label class="w-label" for="w-year">Year</label>
+        <select id="w-year" class="w-select">
+          <option value="">Select year…</option>
+          ${YEAR_OPTIONS.map((y) => `<option value="${esc(y.id)}" ${curYr === y.id ? "selected" : ""}>${esc(y.label)}</option>`).join("")}
+        </select>
+        <button id="w-start" class="w-cta">${route === "welcome" && isSetupReady() ? "Save &amp; continue  →" : "Start learning  →"}</button>
+        <div class="w-divider">OR</div>
+        <div class="w-alt-row">
+          <button id="w-restore" class="w-alt-btn">${route === "welcome" && isSetupReady() ? "Back to profile" : "Restore backup"}</button>
+          <a class="w-alt-btn" href="${APK_PATH}" download="Internify.apk">${Icons.download} Get APK</a>
+        </div>
+        <div class="w-ash"><img src="assets/ic_ashcorp_logo.png" alt="AshCorp" /></div>
+      </div>
+    </div>
+  `;
+  unmountLamp = mountStudyLamp(root.querySelector("#lamp-canvas"));
+  root.querySelector("#w-start").onclick = () => {
+    const name = root.querySelector("#w-name").value.trim();
+    const college = root.querySelector("#w-college").value.trim();
+    const year = root.querySelector("#w-year").value;
+    if (!name || !college || !year) { toast("Enter your name, college name and year"); return; }
+    Store.set("me", { name, college, year });
+    navigate("home", "");
+  };
+  root.querySelector("#w-restore").onclick = () => navigate("data", "");
+}
+
+async function renderHome(root) {
+  const me = Store.getObj("me");
+  const rawName = (me.name || "").replace(/^dr\.?\s+/i, "").trim();
+  const mins = studiedMins(Formats.todayIso());
+  const streak = studyStreak();
+  const hxDone = Store.getObj("hxDone").n || 0;
+  const hx = Store.getObj("hx2");
+  const going = ((hx.cc || []).length > 0) || Object.values(hx.p || {}).some(Boolean);
+  const hxMsg = going ? ((hx.at || 0) + 1 >= (hx.len || 1) ? "Case sheet ready to review" : `In progress: question ${(hx.at || 0) + 1} of ${hx.len || 1}`) : "Guided EN / HI / MR clinical history";
+  const todayStr = mins < 60 ? `${mins}m` : `${Math.floor(mins / 60)}h ${mins % 60}m`;
+  const yrLabel = YEAR_OPTIONS.find((y) => y.id === me.year)?.label || me.year || "MBBS";
+
+  const now = new Date();
+  const dow = (now.getDay() + 6) % 7;
+  const monday = new Date(now); monday.setDate(now.getDate() - dow);
+  const weekDays = ["M", "T", "W", "T", "F", "S", "S"].map((letter, idx) => {
+    const d = new Date(monday); d.setDate(monday.getDate() + idx);
+    const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    return { letter, done: studiedMins(iso) >= GOAL_MINS, isToday: iso === Formats.todayIso() };
+  });
+  const doneDays = weekDays.filter((x) => x.done).length;
+
+  root.innerHTML = `
+    <div class="hello-row">
+      <div>
+        <div class="small muted">${esc(yrLabel)}</div>
+        <h1>${rawName ? `Hello, Dr. ${esc(rawName)}` : "Hello, Doctor"}</h1>
+      </div>
+      <button id="hm-avatar" class="avatar" aria-label="Profile">${esc((rawName[0] || "D").toUpperCase())}</button>
+    </div>
+
+    <div class="card">
+      <div class="stat-strip">
+        <div class="stat-cell">${Icons.streak}<strong>${streak}</strong><span>Day streak</span></div>
+        <div class="stat-cell">${Icons.today}<strong>${todayStr}</strong><span>Today</span></div>
+        <div class="stat-cell">${Icons.done}<strong>${hxDone}</strong><span>Histories</span></div>
+      </div>
+    </div>
+
+    <div id="hm-hx" class="hero-history" role="button" tabindex="0">
+      <span class="kicker">${going ? "CONTINUE HISTORY" : "START CLINICAL HISTORY"}</span>
+      <h2>History Taking</h2>
+      <p>${esc(hxMsg)}</p>
+    </div>
+
+    <div class="grid-2 mb-10">
+      <button id="hm-exam" class="card accent clickable" style="margin:0;text-align:left;">
+        <strong style="font-size:15px;display:block;margin-bottom:2px;">Clinical Examination</strong>
+        <span class="small muted">Step-by-step checklists</span>
+      </button>
+      <button id="hm-pts" class="card accent clickable" style="margin:0;text-align:left;">
+        <strong style="font-size:15px;display:block;margin-bottom:2px;">Practice Patients</strong>
+        <span class="small muted">${AppData.patients.length} cases · ${new Set(AppData.patients.map((x) => x.dxId)).size} dx</span>
+      </button>
+    </div>
+
+    <div class="apk-banner">
+      <div>
+        <h3>Get the Android App</h3>
+        <p>Internify ${APK_VERSION} APK (${APK_SIZE}) · Install &amp; study offline</p>
+      </div>
+      <div class="apk-banner-actions">
+        <a class="btn btn-cyan btn-sm" href="${APK_PATH}" download="Internify.apk">${Icons.download} Download APK</a>
+        <button id="hm-apk-help" class="btn btn-glass btn-sm">How to install</button>
+      </div>
+    </div>
+
+    <div class="sec-head"><h2>Other tools</h2></div>
+    <hr class="divider" />
+    <button class="tool-row" data-r="qbank"><strong>QBank</strong><span>Coming soon in Premium</span></button>
+    <button class="tool-row" data-r="calc"><strong>Calculators</strong><span>15 bedside numbers</span></button>
+    <button class="tool-row" data-r="logbook"><strong>Logbook</strong><span>Cases and procedures</span></button>
+    <button class="tool-row" data-r="duty"><strong>Duty &amp; roster</strong><span>Attendance &amp; calendar</span></button>
+
+    <div class="sec-head"><h2>This week</h2><span>${doneDays} of 5 days goal</span></div>
+    <div class="card">
+      <div class="week-dots">
+        ${weekDays.map((d) => `<div class="week-dot-cell"><span class="week-dot ${d.done ? "done" : ""} ${d.isToday ? "today" : ""}"></span><span>${d.letter}</span></div>`).join("")}
+      </div>
+    </div>
+    <p class="tiny muted mb-14">A circle fills on each day you study for ${GOAL_MINS} minutes.</p>
+
+    <div class="grid-2">
+      <button id="hm-cal" class="card clickable" style="margin:0;text-align:left;">
+        <strong class="small" style="display:block;">Daily reminder at 7 pm</strong>
+        <span class="tiny" style="color:var(--tint);font-weight:700;">Add to Google Calendar</span>
+      </button>
+      <button id="hm-share" class="card clickable" style="margin:0;text-align:left;">
+        <strong class="small" style="display:block;">Share Internify</strong>
+        <span class="tiny" style="color:var(--tint);font-weight:700;">Tell your batchmates</span>
+      </button>
+    </div>
+  `;
+
+  root.querySelector("#hm-avatar").onclick = () => navigate("data", "");
+  root.querySelector("#hm-hx").onclick = () => navigate("history", "");
+  root.querySelector("#hm-exam").onclick = () => navigate("exam", "");
+  root.querySelector("#hm-pts").onclick = () => navigate("patients", "");
+  root.querySelector("#hm-apk-help").onclick = openApkInstallGuide;
+  root.querySelectorAll("[data-r]").forEach((b) => {
+    b.onclick = () => navigate(b.dataset.r, "");
+  });
+  root.querySelector("#hm-cal").onclick = () => {
+    const stamp = Formats.todayIso().replace(/-/g, "");
+    const url = `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent("Study on Internify")}&dates=${stamp}T190000/${stamp}T191500&recur=RRULE:FREQ%3DDAILY`;
+    window.open(url, "_blank", "noopener");
+  };
+  root.querySelector("#hm-share").onclick = () => {
+    const text = `Internify — clinical study companion for MBBS students and interns (by AshCorp). Web app + Android APK: ${location.origin}${location.pathname}`;
+    if (navigator.share) navigator.share({ title: "Internify", text }).catch(() => {});
+    else copyText(text);
+  };
+}
+
+function renderProfile(root) {
+  const me = Store.getObj("me");
+  const rawName = (me.name || "").replace(/^dr\.?\s+/i, "").trim();
+  const displayName = rawName ? `Dr. ${rawName}` : "Doctor";
+  const college = me.college || "College not set";
+  const yrLabel = YEAR_OPTIONS.find((y) => y.id === me.year)?.label || me.year || "MBBS";
+  const streak = studyStreak();
+  const todayMins = studiedMins(Formats.todayIso());
+  const patientsDone = Object.keys(Store.getObj("scores")).filter((k) => AppData.patients.some((c) => c.id === k)).length;
+  const hxDone = Object.keys(Store.getObj("hxDone")).length;
+
+  root.innerHTML = `
+    <div class="page-head"><h1>Profile &amp; backup</h1></div>
+    <div class="profile-hero">
+      <div class="profile-top">
+        <div class="profile-avatar">${esc((rawName[0] || "D").toUpperCase())}</div>
+        <div>
+          <h2>${esc(displayName)}</h2>
+          <p>${esc(college)}</p>
+          <span class="profile-yr">${esc(yrLabel)}</span>
+        </div>
+      </div>
+      <div class="profile-stats">
+        <div><strong>${streak}d</strong><span>Streak</span></div>
+        <div><strong>${todayMins}m</strong><span>Today</span></div>
+        <div><strong>${patientsDone}/${AppData.patients.length}</strong><span>Patients</span></div>
+        <div><strong>${hxDone}</strong><span>Histories</span></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <strong style="font-size:16px;display:block;margin-bottom:10px;">Edit details</strong>
+      <label class="field-label">Your name</label>
+      <input id="pr-name" class="input mb-10" value="${esc(me.name || "")}" />
+      <label class="field-label">Medical college</label>
+      <input id="pr-col" class="input mb-10" value="${esc(me.college || "")}" />
+      <label class="field-label">Study year</label>
+      <select id="pr-yr" class="select mb-10">
+        ${YEAR_OPTIONS.map((y) => `<option value="${esc(y.id)}" ${me.year === y.id ? "selected" : ""}>${esc(y.label)}</option>`).join("")}
+      </select>
+      <button id="pr-save" class="btn btn-primary btn-full">Save profile</button>
+    </div>
+
+    <div class="card row">
+      <div class="flex-1">
+        <strong style="font-size:15px;display:block;">Appearance</strong>
+        <span class="small muted">${Store.isDark() ? "Dark mode active" : "Light mode active"}</span>
+      </div>
+      <button id="pr-theme" class="btn btn-outline btn-sm">${Store.isDark() ? "Switch to light" : "Switch to dark"}</button>
+    </div>
+
+    <div class="card accent">
+      <strong style="font-size:16px;display:block;margin-bottom:4px;">Android App (APK)</strong>
+      <p class="small muted mb-10" style="margin-top:0;">Install Internify ${APK_VERSION} (${APK_SIZE}) directly on your Android device — offline 100 patients, history wizard, exams, calculators &amp; more.</p>
+      <div class="grid-2">
+        <a class="btn btn-primary" href="${APK_PATH}" download="Internify.apk">${Icons.download} Download APK</a>
+        <button id="pr-apk-help" class="btn btn-outline">Install guide</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <strong style="font-size:16px;display:block;margin-bottom:4px;">Backup &amp; restore</strong>
+      <p class="small muted mb-10" style="margin-top:0;">Saved only on this device. Fully compatible with the Internify Android app JSON backups. Sensitive particulars are stripped.</p>
+      <button id="bk-dl" class="btn btn-primary btn-full mb-6">Download backup file (.json)</button>
+      <button id="bk-cp" class="btn btn-outline btn-full mb-10">Copy backup text</button>
+      <label class="field-label">Restore from backup file</label>
+      <input id="bk-file" type="file" accept=".json,application/json" class="input mb-10" />
+      <label class="field-label">Or paste backup text</label>
+      <textarea id="bk-paste" class="textarea mb-6" placeholder="Paste Internify JSON backup here"></textarea>
+      <button id="bk-res" class="btn btn-outline btn-full">Restore</button>
+      <p class="tiny muted mt-6">Restoring replaces what is saved now.</p>
+    </div>
+
+    <div class="card">
+      <strong style="font-size:16px;display:block;margin-bottom:4px;">About Internify</strong>
+      <p class="small muted mb-10" style="margin-top:0;">A study companion for MBBS students and interns by AshCorp. Cases, questions and checklists are for learning. Confirm any calculated value with your senior before acting on a real patient.</p>
+      <div class="grid-2">
+        <button id="ab-splash" class="btn btn-outline">Replay intro</button>
+        <button id="ab-welcome" class="btn btn-outline">Welcome screen</button>
+      </div>
+    </div>
+  `;
+
+  root.querySelector("#pr-save").onclick = () => {
+    const name = root.querySelector("#pr-name").value.trim();
+    const college = root.querySelector("#pr-col").value.trim();
+    const year = root.querySelector("#pr-yr").value;
+    if (!name || !college) { toast("Enter your name and college"); return; }
+    Store.set("me", { name, college, year });
+    toast("Profile updated");
+    renderProfile(root);
+  };
+  root.querySelector("#pr-theme").onclick = toggleTheme;
+  root.querySelector("#pr-apk-help").onclick = openApkInstallGuide;
+  root.querySelector("#bk-dl").onclick = () => Formats.downloadFile("ashintern-backup.json", "application/json", Store.exportBackupJson());
+  root.querySelector("#bk-cp").onclick = () => copyText(Store.exportBackupJson());
+  root.querySelector("#bk-file").onchange = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      Store.importBackupJson(await file.text());
+      toast("Backup restored");
+      render(true);
+    } catch { toast("That is not an Internify backup"); }
+  };
+  root.querySelector("#bk-res").onclick = () => {
+    try {
+      Store.importBackupJson(root.querySelector("#bk-paste").value);
+      toast("Backup restored");
+      render(true);
+    } catch { toast("That is not an Internify backup"); }
+  };
+  root.querySelector("#ab-splash").onclick = () => playSplash();
+  root.querySelector("#ab-welcome").onclick = () => navigate("welcome", "");
+}
+
+function render(scrollTop = false) {
+  if (unmountLamp) { unmountLamp(); unmountLamp = null; }
+  const isWelcome = (!isSetupReady() && route !== "data") || route === "welcome";
+  renderChrome(isWelcome);
+  const root = document.getElementById("main-content");
+
+  if (isWelcome) {
+    renderWelcome(root);
+  } else {
+    switch (route) {
+      case "home": renderHome(root); break;
+      case "history": renderHistory(root, ctx); break;
+      case "patients": renderPatients(root, subId, ctx); break;
+      case "qbank": renderQBank(root, subId, ctx); break;
+      case "exam": renderExams(root, subId, ctx); break;
+      case "calc": renderCalcs(root, subId, ctx); break;
+      case "logbook": renderLogbook(root, ctx); break;
+      case "duty": renderDuty(root, ctx); break;
+      case "data": renderProfile(root); break;
+      default: renderHome(root);
+    }
+  }
+  if (scrollTop) window.scrollTo({ top: 0, behavior: "instant" });
+}
+
+function parseHash() {
+  const raw = location.hash.replace(/^#/, "");
+  if (!raw) return;
+  const idx = raw.indexOf("/");
+  if (idx >= 0) {
+    route = raw.slice(0, idx);
+    subId = decodeURIComponent(raw.slice(idx + 1));
+  } else {
+    route = raw;
+    subId = "";
+  }
+}
+
+async function boot() {
+  Store.setDark(Store.isDark());
+  parseHash();
+  window.addEventListener("hashchange", () => {
+    parseHash();
+    render(true);
+  });
+  window.addEventListener("visibilitychange", () => {
+    if (document.hidden) flushStudyTime();
+    else resumedAt = Date.now();
+  });
+  playSplash();
+  try {
+    await AppData.init();
+  } catch (e) {
+    document.getElementById("main-content").innerHTML = `<div class="card bad"><strong>Failed to load data</strong><p class="small muted">Please host this site over HTTP/HTTPS (e.g. GitHub Pages or a local server) rather than opening <code>index.html</code> directly via <code>file://</code>.</p></div>`;
+    return;
+  }
+  render(true);
+}
+
+boot();

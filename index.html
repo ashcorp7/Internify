@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Internify — Clinical Study Companion by AshCorp</title>
+  <meta name="description" content="MBBS clinical study companion by AshCorp: guided EN/HI/MR history taking, 100 virtual patients, bedside calculators, clinical exams, logbook, duty calendar, QBank (coming soon in Premium), and Android APK download." />
+  <meta name="theme-color" content="#0D68C7" />
+  <link rel="icon" type="image/png" href="assets/icon.png" />
+  <link rel="apple-touch-icon" href="assets/icon.png" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <div id="splash-overlay" class="splash-overlay" role="presentation" aria-hidden="true">
+    <div class="splash-center">
+      <canvas id="splash-canvas" width="328" height="264"></canvas>
+      <p id="splash-tagline" class="splash-tagline">INTERNIFY · CLINICAL PREP</p>
+    </div>
+    <div id="splash-footer" class="splash-footer">
+      <img src="assets/ic_ashcorp_logo.png" alt="AshCorp" />
+    </div>
+  </div>
+
+  <div id="app-shell" class="app-shell">
+    <header id="topbar" class="topbar"></header>
+    <main id="main-content" class="main-content" role="main"></main>
+    <nav id="bottom-nav" class="bottom-nav" aria-label="Primary navigation"></nav>
+  </div>
+
+  <div id="modal-root" class="modal-root hidden" role="dialog" aria-modal="true"></div>
+  <div id="lightbox-root" class="lightbox-root hidden" role="dialog" aria-modal="true" aria-label="Image preview"></div>
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

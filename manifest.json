@@ -1,0 +1,21 @@
+{
+  "name": "Internify by AshCorp",
+  "short_name": "Internify",
+  "description": "MBBS clinical study companion: guided history taking, 100 virtual patients, bedside calculators, logbook, duty calendar, and QBank (coming soon in Premium).",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#072252",
+  "theme_color": "#0D68C7",
+  "icons": [
+    {
+      "src": "assets/icon.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "assets/ic_brand.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

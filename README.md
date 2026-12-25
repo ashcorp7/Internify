@@ -1,0 +1,34 @@
+# Internify Web App (GitHub Pages)
+
+Full web port of **Internify v1.6** by **AshCorp** with exact feature parity and a built-in **Download Android APK** button so students can install the Android app directly from the site.
+
+## Features
+- **Animated Splash Screen** — Cyan-to-navy gradient, animated monogram, ECG pulse sweep, `INTERNIFY · CLINICAL PREP`, and AshCorp logo.
+- **Responsive Study-Lamp Welcome Screen** — Works seamlessly in both **portrait** and **landscape**; asks for Name, College name, and Year (`1st`, `2nd`, `3rd`, `Final`, `Intern`, `Other`). Tap the lamp to toggle its light beam!
+- **Home Dashboard** — Study streak, today's minutes, histories completed, Continue History card, Clinical Examination & Practice Patients cards, **Download Android APK (`v1.6 · 9.5 MB`)** banner + install guide, weekly goal dots, Google Calendar reminder, and Share.
+- **Guided History Taking (EN / HI / MR)** — 438-condition textbook-fit engine (`js/engine.js`), smart relevance filtering, optional particulars toggle, conflict alerts, and Copy/Share case sheet.
+- **QBank (Coming Soon in Premium)** — Dedicated Premium placeholder page on the web app highlighting upcoming subject/chapter MCQs, PYQs, custom modules, wrong-questions bank, and daily Question of the Day.
+- **100 Virtual Patients (100 Unique Diagnoses)** — Indian OPD/ward/casualty scenarios, predefined categorized question buttons, optional Hinglish free-text input, Random & Mix-and-Match generator, diagnosis MCQ, presentation notes.
+- **Clinical Exams** — 5 systemic checklists with live stopwatch and normal presentation templates.
+- **15 Bedside Calculators** — Searchable (BMI Asian cut-offs, BSA, eGFR CKD-EPI 2021, CrCl, Ca, Na, Anion gap, MAP, Fluids, Drip rate, Parkland, GCS, CURB-65, EDD, Child weight).
+- **Diary (Logbook & Duty)** — Case/procedure/learning-point logbook with **CSV export** (formula-injection safe) and monthly duty calendar with postings, attendance %, and **.ics calendar export**.
+- **Profile & Backup** — Hero card with live stats, Year dropdown (`Other` included), Light/Dark mode toggle, JSON backup/restore **100% compatible with the Android app**, and direct APK download + SHA-256 verification.
+
+## Deploy to GitHub Pages (2 minutes, zero build step)
+1. Create a new GitHub repository (e.g., `internify`).
+2. Push this entire folder's contents to the `main` branch:
+   ```bash
+   git add .
+   git commit -m "Deploy Internify web app v1.6 with APK download"
+   git branch -M main
+   git remote add origin https://github.com/<your-username>/internify.git
+   git push -u origin main
+   ```
+3. In GitHub, open **Settings → Pages → Build and deployment**:
+   - **Source:** `Deploy from a branch`
+   - **Branch:** `main` / `/ (root)`
+   - Click **Save**.
+4. Your site will be live at `https://<your-username>.github.io/internify/` — and students can download and install `downloads/Internify.apk` directly from the site!
+
+## Updating the APK Later
+Upload a newer signed `Internify.apk` as a **GitHub Release** on `ashcorp7/Internify`, then update `APK_PATH`, `APK_VERSION`, `APK_SIZE`, and `APK_SHA256` at the top of `js/app.js`.
