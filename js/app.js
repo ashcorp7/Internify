@@ -12,9 +12,9 @@ import { renderExams, renderCalcs, renderLogbook, renderDuty, pauseExamTimer } f
 
 const GOAL_MINS = 15;
 const APK_PATH = "downloads/Internify.apk";
-const APK_VERSION = "v1.6";
-const APK_SIZE = "9.5 MB";
-const APK_SHA256 = "7a95333b29f45dd7448b9995c272dde8569fec0c59706bd320ffd66d0676727e";
+const APK_VERSION = "v1.8";
+const APK_SIZE = "9.6 MB";
+const APK_SHA256 = "9538a90e78903e6b3342ee9debdaaef84bfa4268a1f3f4956e139dcaaf4424b6";
 const STUDY_ROUTES = new Set(["history", "dx", "exam", "patients"]);
 
 const esc = Formats.esc;
@@ -375,7 +375,7 @@ async function renderHome(root) {
 
     <div class="sec-head"><h2>Other tools</h2></div>
     <hr class="divider" />
-    <button class="tool-row" data-r="dx"><strong>ML Diagnosis Correlator</strong><span>DxML v1.0 · probabilities &amp; EIG</span></button>
+    <button class="tool-row" data-r="dx"><strong>ML Diagnosis Correlator</strong><span>DxML v2.0 · probabilities &amp; EIG</span></button>
     <button class="tool-row" data-r="qbank"><strong>QBank</strong><span>Coming soon in Premium</span></button>
     <button class="tool-row" data-r="calc"><strong>Calculators</strong><span>15 bedside numbers</span></button>
     <button class="tool-row" data-r="logbook"><strong>Logbook</strong><span>Cases and procedures</span></button>

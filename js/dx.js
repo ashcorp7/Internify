@@ -92,13 +92,16 @@ export function renderDxCardsHtml(a, findings, modelInfo, mode = "ml") {
     const b = modelInfo.metrics.mixedBaseline || {};
     const pm = modelInfo.metrics.partial || {};
     const pb = modelInfo.metrics.partialBaseline || {};
+    const mc = modelInfo.metrics.multi;
+    const mcb = modelInfo.metrics.multiBaseline || {};
     html += `
       <details class="card plain mt-6">
         <summary class="small" style="cursor:pointer;font-weight:700;">Model details &amp; validation (${esc(modelInfo.name)} v${esc(modelInfo.version)})</summary>
-        <p class="tiny muted mt-6 mb-6">${esc(modelInfo.algorithm)} · Temp T=${modelInfo.temperature} · Trained on ${modelInfo.cohort?.train?.toLocaleString() || 0} synthetic cases across ${modelInfo.nConditions} conditions.</p>
+        <p class="tiny muted mt-6 mb-6">${esc(modelInfo.algorithm)} · Temp T=${modelInfo.temperature} · Trained on ${modelInfo.cohort?.train?.toLocaleString() || 0} synthetic cases across ${modelInfo.nUniqueDiseases || modelInfo.nConditions} unique diseases (${modelInfo.nConditions} entries).</p>
         <div class="tiny" style="line-height:1.6;">
           <div><strong>Held-out mixed histories (n=${m.n}):</strong> Top-1 <strong>${(m.top1 * 100).toFixed(1)}%</strong> (baseline ${(b.top1 * 100).toFixed(1)}%), Top-3 <strong>${(m.top3 * 100).toFixed(1)}%</strong>, Top-5 <strong>${(m.top5 * 100).toFixed(1)}%</strong>, ECE <strong>${m.ece}</strong>, Brier <strong>${m.brier}</strong></div>
           <div><strong>Partial/early histories (n=${pm.n}):</strong> Top-1 <strong>${(pm.top1 * 100).toFixed(1)}%</strong> (baseline ${(pb.top1 * 100).toFixed(1)}%), Top-3 <strong>${(pm.top3 * 100).toFixed(1)}%</strong></div>
+          ${mc ? `<div><strong>Multi-complaint histories (n=${mc.n}):</strong> Top-1 <strong>${(mc.top1 * 100).toFixed(1)}%</strong> (baseline ${(mcb.top1 * 100).toFixed(1)}%), Top-3 <strong>${(mc.top3 * 100).toFixed(1)}%</strong></div>` : ""}
         </div>
       </details>`;
   }

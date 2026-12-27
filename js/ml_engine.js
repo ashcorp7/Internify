@@ -1,10 +1,12 @@
-// Internify DxML v1.0 — client-side ML diagnostic correlation engine
+// Internify DxML v2.0 — client-side ML diagnostic correlation engine
 // Runs offline using weights trained by scripts/train_dx_model.py (data/dx_model.json):
-//   • MAP Bernoulli Naive Bayes conditional probabilities P(f=1 | d)
-//   • L2-regularized Contrastive Softmax Logistic Regression weights (wp / wn / cc / b)
+//   • IDF-aware MAP Bernoulli Naive Bayes conditional probabilities P(f=1 | d)
+//   • Label-smoothed L2-regularized Contrastive Softmax Logistic Regression
+//   • Semantic finding alias propagation & directional implication
+//   • Bayesian marginalization (probability pooling) across duplicate disease entries
 //   • Post-hoc Temperature Scaling for calibrated probabilities
 //   • Live Shannon Entropy / Expected Information Gain (EIG) active question ranking
-// Falls back cleanly to rule-based Engine if dx_model.json is unavailable.
+// Falls back cleanly to improved rule-based Engine v2 if dx_model.json is unavailable.
 
 import { Engine } from "./engine.js";
 
@@ -15,8 +17,25 @@ const IMPLIED_BY_COMPLAINT = {
 };
 
 const IMPLIED_BY_FINDING = {
-  "rash-fever-child.d1": ["cough", "coryza", "red_eyes"]
+  "rash-fever-child.d1": ["cough", "coryza", "red_eyes"],
+  "unvaccinated_measles": ["k_vaccine"]
 };
+
+const ALIAS_GROUPS = [
+  ["dm", "x_dm"],
+  ["curdy", "x_curdy"],
+  ["frothy_dis", "x_frothy"],
+  ["morning_stiff", "x_amstiff"],
+  ["vision-loss.d3", "x_curtain"]
+];
+
+const ALIAS_MAP = (() => {
+  const m = {};
+  for (const g of ALIAS_GROUPS) {
+    for (const f of g) m[f] = g.filter((x) => x !== f);
+  }
+  return m;
+})();
 
 function ownFindings(kb, uniqueComplaints) {
   const out = new Set();
@@ -33,6 +52,11 @@ function ownFindings(kb, uniqueComplaints) {
 function expandAnswers(raw, own) {
   const ans = { ...raw };
   for (const [k, v] of Object.entries(raw)) {
+    for (const al of ALIAS_MAP[k] || []) {
+      if (!(al in ans)) ans[al] = v;
+    }
+  }
+  for (const [k, v] of Object.entries(ans)) {
     if (v && IMPLIED_BY_FINDING[k]) {
       for (const implied of IMPLIED_BY_FINDING[k]) {
         if (!(implied in ans)) ans[implied] = true;
@@ -88,7 +112,7 @@ function confidenceLabel(prob, hasExtraPos, basic) {
   return "Low probability";
 }
 
-function computePosterior(kb, model, uniqueComplaints, ans, own, age, sex) {
+function computeEntryPosterior(kb, model, uniqueComplaints, ans, own, age, sex) {
   const conds = kb.conditions || [];
   const mconds = model.conditions || [];
   const temp = model.temperature || 1.0;
@@ -104,7 +128,7 @@ function computePosterior(kb, model, uniqueComplaints, ans, own, age, sex) {
     let z = mc.b || 0;
     const ccMap = mc.cc || {};
     for (const c of uniqueComplaints) {
-      z += c in ccMap ? ccMap[c] : -0.5;
+      z += c in ccMap ? ccMap[c] : -0.55;
     }
 
     const wp = mc.wp || {};
@@ -158,20 +182,75 @@ function computePosterior(kb, model, uniqueComplaints, ans, own, age, sex) {
 }
 
 /**
- * Rank unasked findings by Expected Information Gain (Shannon entropy reduction)
- * over the current posterior distribution P(d | history).
+ * Exact probability marginalization across duplicate disease names
+ * (e.g. Retinal detachment under both vision-loss and flashes).
  */
-function rankByEIG(kb, model, posterior, ans, own, sex) {
+function poolPosteriorByDisease(entryPosterior, ans) {
+  const byName = new Map();
+  for (const e of entryPosterior) {
+    const nm = e.d.name;
+    const supKeys = Object.keys(e.d.supports || {});
+    const toAsk = supKeys
+      .filter((k) => !(k in ans))
+      .sort((a, b) => Number(e.d.supports[b]) - Number(e.d.supports[a]))
+      .slice(0, 3);
+
+    const prev = byName.get(nm);
+    if (!prev) {
+      byName.set(nm, {
+        name: nm,
+        urgent: Boolean(e.d.urgent),
+        basic: Boolean(e.d.basic),
+        prob: e.prob,
+        logit: e.logit,
+        share: e.share,
+        nonTimeSupCount: e.nonTimeSupCount,
+        hasExtraPos: e.hasExtraPos,
+        hasOwnOnlySupport: e.hasOwnOnlySupport,
+        positives: [...e.positives],
+        missing: [...e.missing],
+        contrary: [...e.contrary],
+        contribMap: new Map(e.contribs.map((c) => [c.key, c])),
+        toAsk: [...toAsk]
+      });
+    } else {
+      prev.prob += e.prob;
+      prev.urgent = prev.urgent || Boolean(e.d.urgent);
+      prev.basic = prev.basic && Boolean(e.d.basic);
+      prev.logit = Math.max(prev.logit, e.logit);
+      prev.share = Math.max(prev.share, e.share);
+      prev.hasExtraPos = prev.hasExtraPos || e.hasExtraPos;
+      prev.hasOwnOnlySupport = prev.hasOwnOnlySupport && e.hasOwnOnlySupport;
+      prev.positives = [...new Set([...prev.positives, ...e.positives])];
+      prev.missing = [...new Set([...prev.missing, ...e.missing])];
+      prev.contrary = [...new Set([...prev.contrary, ...e.contrary])];
+      prev.toAsk = [...new Set([...prev.toAsk, ...toAsk])].slice(0, 3);
+      for (const c of e.contribs) {
+        const old = prev.contribMap.get(c.key);
+        if (!old || Math.abs(c.impact) > Math.abs(old.impact)) prev.contribMap.set(c.key, c);
+      }
+    }
+  }
+
+  return [...byName.values()]
+    .map((p) => ({
+      ...p,
+      contribs: [...p.contribMap.values()].sort((a, b) => Math.abs(b.impact) - Math.abs(a.impact))
+    }))
+    .sort((a, b) => b.prob - a.prob || b.logit - a.logit);
+}
+
+function rankByEIG(kb, model, entryPosterior, ans, own, sex) {
   const findings = kb.findings || {};
   const bg = model.bg || {};
   const candidates = new Set();
 
-  for (const e of posterior) {
+  for (const e of entryPosterior) {
     for (const f of Object.keys(e.d.supports || {})) candidates.add(f);
     for (const f of e.d.against || []) candidates.add(f);
   }
 
-  const baseH = entropyBits(posterior.map((e) => e.prob));
+  const baseH = entropyBits(entryPosterior.map((e) => e.prob));
   const scored = [];
   const temp = model.temperature || 1.0;
 
@@ -179,28 +258,25 @@ function rankByEIG(kb, model, posterior, ans, own, sex) {
     if (own.has(f)) continue;
     if (sex === "m" && findings[f]?.section === "M") continue;
 
-    // P(f=1) = sum_d P(d) * theta[d,f]
     let pYes = 0;
     let urgentTouch = false;
     let weightSum = 0;
-    for (const e of posterior) {
+    for (const e of entryPosterior) {
       const th = e.mc.th?.[f];
-      const p = th != null ? th : (bg[f] ?? 0.015);
+      const p = th != null ? th : (bg[f] ?? 0.014);
       pYes += e.prob * p;
-      if (e.d.urgent && (f in (e.d.supports || {}))) urgentTouch = true;
+      if (e.d.urgent && f in (e.d.supports || {})) urgentTouch = true;
       weightSum += Number(e.d.supports?.[f] || (e.d.against?.includes(f) ? 1 : 0));
     }
     const pNo = 1 - pYes;
 
-    // Expected posterior entropy if f is answered Yes vs No
     const yesLogits = [];
     const noLogits = [];
-    for (const e of posterior) {
+    for (const e of entryPosterior) {
       const th = e.mc.th?.[f];
-      const p = th != null ? th : (bg[f] ?? 0.015);
+      const p = th != null ? th : (bg[f] ?? 0.014);
       const dwPos = e.mc.wp?.[f] ?? 0;
       const dwNeg = e.mc.wn?.[f] ?? 0;
-      // Blend learned logit shift with likelihood update for smooth entropy estimate
       yesLogits.push({ logit: e.logit + dwPos, prob: e.prob * p });
       noLogits.push({ logit: e.logit + dwNeg, prob: e.prob * (1 - p) });
     }
@@ -219,7 +295,6 @@ function rankByEIG(kb, model, posterior, ans, own, sex) {
   }
 
   return scored.sort((a, b) => {
-    // Keep urgent rule-out cues visible near the top when EIG is close
     if (b.eig !== a.eig) return b.eig - a.eig;
     if (a.urgentTouch !== b.urgentTouch) return a.urgentTouch ? -1 : 1;
     return b.weightSum - a.weightSum;
@@ -231,26 +306,22 @@ export const MLEngine = {
     return Boolean(model && Array.isArray(model.conditions) && model.conditions.length > 0);
   },
 
-  /** Returns model metadata & evaluation benchmarks for transparent UI display. */
   info(model) {
     if (!this.isReady(model)) return null;
     return {
       name: model.name || "Internify DxML",
-      version: model.version || "1.0",
-      algorithm: model.algorithm || "Bayesian Logistic Regression",
+      version: model.version || "2.0",
+      algorithm: model.algorithm || "IDF-MAP Naive Bayes + Softmax Logistic",
       trainedAt: model.trainedAt || "",
       temperature: model.temperature,
       nConditions: model.nConditions,
+      nUniqueDiseases: model.nUniqueDiseases || model.nConditions,
       nFeatures: model.nFeatures,
       cohort: model.cohort || {},
       metrics: model.metrics || {}
     };
   },
 
-  /**
-   * Returns findings ordered by live Expected Information Gain (EIG).
-   * Falls back to classic Engine.findingsFor if model is not loaded.
-   */
   findingsFor(kb, model, complaints, age, sex, input = {}) {
     if (!this.isReady(model)) {
       return Engine.findingsFor(kb, complaints, age, sex).map((key) => ({ key, eig: 0, urgentTouch: false }));
@@ -258,16 +329,11 @@ export const MLEngine = {
     const uniqueComplaints = [...new Set(complaints)];
     const own = ownFindings(kb, uniqueComplaints);
     const ans = expandAnswers(input, own);
-    const posterior = computePosterior(kb, model, uniqueComplaints, ans, own, age, sex);
-    if (!posterior.length) return [];
-    return rankByEIG(kb, model, posterior, ans, own, sex);
+    const entryPosterior = computeEntryPosterior(kb, model, uniqueComplaints, ans, own, age, sex);
+    if (!entryPosterior.length) return [];
+    return rankByEIG(kb, model, entryPosterior, ans, own, sex);
   },
 
-  /**
-   * Correlates patient history with probable diagnoses using the trained ML model.
-   * Returns calibrated probabilities, SHAP-style per-finding attributions,
-   * top entropy-ranked next questions, urgent rule-outs, and entropy uncertainty.
-   */
   assess(kb, model, complaints, input, age, sex) {
     const uniqueComplaints = [...new Set(complaints)];
     const own = ownFindings(kb, uniqueComplaints);
@@ -281,53 +347,46 @@ export const MLEngine = {
       return { ...base, mode: "rule", entropy: null, nextQuestions: [] };
     }
 
-    const posterior = computePosterior(kb, model, uniqueComplaints, ans, own, age, sex);
-    const entropy = entropyBits(posterior.map((e) => e.prob));
-    const maxH = posterior.length > 1 ? Math.log2(posterior.length) : 1;
-    const certainty = posterior.length > 1 ? Math.max(0, Math.min(1, 1 - entropy / maxH)) : 1;
+    const entryPosterior = computeEntryPosterior(kb, model, uniqueComplaints, ans, own, age, sex);
+    const pooled = poolPosteriorByDisease(entryPosterior, ans);
+    const entropy = entropyBits(pooled.map((e) => e.prob));
+    const maxH = pooled.length > 1 ? Math.log2(pooled.length) : 1;
+    const certainty = pooled.length > 1 ? Math.max(0, Math.min(1, 1 - entropy / maxH)) : 1;
 
-    const toResult = (e) => {
-      const supKeys = Object.keys(e.d.supports || {});
-      return {
-        name: e.d.name,
-        urgent: Boolean(e.d.urgent),
-        basic: Boolean(e.d.basic),
-        prob: e.prob,
-        probPct: Math.round(e.prob * 100),
-        logit: e.logit,
-        share: e.share,
-        fit: confidenceLabel(e.prob, e.hasExtraPos, Boolean(e.d.basic)),
-        positives: e.positives,
-        missing: e.missing,
-        contrary: e.contrary,
-        contribs: e.contribs.slice(0, 6),
-        toAsk: supKeys
-          .filter((k) => !(k in ans))
-          .sort((a, b) => Number(e.d.supports[b]) - Number(e.d.supports[a]))
-          .slice(0, 3)
-      };
-    };
+    const toResult = (e) => ({
+      name: e.name,
+      urgent: e.urgent,
+      basic: e.basic,
+      prob: e.prob,
+      probPct: Math.round(e.prob * 100),
+      logit: e.logit,
+      share: e.share,
+      fit: confidenceLabel(e.prob, e.hasExtraPos, e.basic),
+      positives: e.positives,
+      missing: e.missing,
+      contrary: e.contrary,
+      contribs: e.contribs.slice(0, 6),
+      toAsk: e.toAsk
+    });
 
-    const probableEntry = posterior.find((e) => {
+    const probableEntry = pooled.find((e) => {
       const nonTimePos = e.positives.filter((k) => !TIME_FINDINGS.has(k)).length;
       const minNeeded = e.nonTimeSupCount <= 1 ? 1 : 2;
       return e.prob >= 0.14 && e.hasExtraPos && (nonTimePos >= minNeeded || e.prob >= 0.42) && e.share >= 0.25;
     });
     const probable = probableEntry ? toResult(probableEntry) : null;
 
-    const others = posterior
+    const others = pooled
       .filter((e) => e !== probableEntry && e.prob >= 0.04 && (e.hasExtraPos || (e.hasOwnOnlySupport && e.share >= 1.0)))
       .slice(0, 4)
       .map(toResult);
 
-    // Urgent safety net: always surface urgent eligible diagnoses not already in top list
     const shownNames = new Set([probable?.name, ...others.map((r) => r.name)].filter(Boolean));
-    const ruleOut = posterior
-      .filter((e) => e.d.urgent && !shownNames.has(e.d.name))
+    const ruleOut = pooled
+      .filter((e) => e.urgent && !shownNames.has(e.name))
       .map(toResult);
 
-    // Active next-question suggestions (unasked findings with highest EIG)
-    const nextQuestions = rankByEIG(kb, model, posterior, ans, own, sex)
+    const nextQuestions = rankByEIG(kb, model, entryPosterior, ans, own, sex)
       .filter((q) => !q.asked && q.eig > 0.002)
       .slice(0, 4);
 
@@ -340,9 +399,9 @@ export const MLEngine = {
       uncovered,
       entropy: Number(entropy.toFixed(2)),
       certaintyPct: Math.round(certainty * 100),
-      candidateCount: posterior.length,
+      candidateCount: pooled.length,
       nextQuestions,
-      topRaw: posterior.slice(0, 5).map(toResult)
+      topRaw: pooled.slice(0, 5).map(toResult)
     };
   }
 };

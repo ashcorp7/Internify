@@ -1,26 +1,23 @@
 #!/usr/bin/env python3
 """
-Train Internify DxML v1.0 — a calibrated, interpretable, client-side ML engine
-that correlates patient history (chief complaints, demographics, findings)
-with probable diagnoses from data/history.json.
+Train Internify DxML v2.0 — calibrated, interpretable, offline ML diagnostic
+correlation engine for the expanded 499-entry (494 unique disease) / 624-finding
+/ 178-complaint clinical KB.
 
-Architecture:
-  1. Synthetic clinical cohort generator (80% train / 10% calibration / 10% test)
-     with realistic symptom dropout (unasked findings), false negatives,
-     incidental comorbid noise findings, and overlapping multi-complaint cases.
-  2. Generative Bernoulli Naive Bayes MAP estimation -> exact conditional
-     probabilities theta[d, f] = P(f=1 | d) (also powers live Shannon Entropy
-     / Expected Information Gain next-question ranking at inference time).
-  3. Discriminative L2-regularized sparse Multinomial Logistic Regression
-     trained with Adam on competing conditions sharing chief complaints,
-     directly minimizing cross-entropy loss (fixes correlated symptom double-
-     counting and separates look-alike diagnoses).
-  4. Post-hoc Temperature Scaling (NLL minimization on held-out calibration
-     split) so predicted probabilities are properly calibrated.
-  5. Strict held-out test evaluation comparing baseline rule-based Engine vs
-     Internify DxML (Top-1, Top-3, Top-5 accuracy, NLL, Brier score, ECE).
-
-Pure Python 3 stdlib — zero external dependencies, deterministic seed.
+Improvements over v1.0:
+  • Semantic finding alias propagation (e.g. dm <-> x_dm, curdy <-> x_curdy,
+    frothy_dis <-> x_frothy, morning_stiff <-> x_amstiff, vision-loss.d3 <-> x_curtain)
+  • Directional implication (unvaccinated_measles -> k_vaccine)
+  • Disease-name probability pooling (log-sum-exp / sum of probs across the 5
+    duplicate-name entries across chief complaints so Retinal detachment etc.
+    never duplicate and urgent flags are preserved)
+  • Specificity-aware (IDF-weighted) MAP Naive Bayes initialization + cardinal
+    feature missing/contradiction calibration
+  • Label-smoothed (eps=0.015) L2-regularized Contrastive Softmax SGD (7 epochs,
+    cosine LR decay) over mixed, partial, and multi-complaint histories
+  • Post-hoc Temperature Scaling fit on held-out calibration split
+  • Multi-split test evaluation: mixed, partial, AND multi-complaint histories
+    benchmarked against both classic rule-based v1 and improved rule-based v2
 """
 
 import json
@@ -37,26 +34,39 @@ TIME_FINDINGS = {"acute", "chronic"}
 IMPLIED_BY_COMPLAINT = {
     "rash-fever-child": ["fever", "rash"]
 }
+
 IMPLIED_BY_FINDING = {
-    "rash-fever-child.d1": ["cough", "coryza", "red_eyes"]
+    "rash-fever-child.d1": ["cough", "coryza", "red_eyes"],
+    "unvaccinated_measles": ["k_vaccine"],
 }
 
-# Clinically calibrated symptom manifestation probability P(f=1 | d) by KB weight
+ALIAS_GROUPS = [
+    ("dm", "x_dm"),
+    ("curdy", "x_curdy"),
+    ("frothy_dis", "x_frothy"),
+    ("morning_stiff", "x_amstiff"),
+    ("vision-loss.d3", "x_curtain"),
+]
+
+ALIAS_MAP = {}
+for g in ALIAS_GROUPS:
+    for f in g:
+        ALIAS_MAP[f] = [x for x in g if x != f]
+
 WEIGHT_TO_THETA = {
     1: 0.56,
     2: 0.70,
-    3: 0.82,
-    4: 0.89,
-    5: 0.94,
+    3: 0.83,
+    4: 0.90,
+    5: 0.95,
 }
-AGAINST_THETA = 0.035
-BG_NOISE_DEFAULT = 0.014
+AGAINST_THETA = 0.03
+BG_NOISE_DEFAULT = 0.013
 
 
 def load_kb(path):
     with open(path, "r", encoding="utf-8") as f:
-        data = json.load(f)
-    return data["kb"]
+        return json.load(f)["kb"]
 
 
 def expand_own_findings(kb, complaints):
@@ -72,7 +82,13 @@ def expand_own_findings(kb, complaints):
 
 def expand_answers(raw, own):
     ans = dict(raw)
+    # Propagate symmetric semantic aliases first (don't overwrite explicit answers)
     for k, v in list(raw.items()):
+        for al in ALIAS_MAP.get(k, ()):
+            if al not in ans:
+                ans[al] = v
+    # Propagate directional implications when finding is present
+    for k, v in list(ans.items()):
         if v and k in IMPLIED_BY_FINDING:
             for imp in IMPLIED_BY_FINDING[k]:
                 if imp not in ans:
@@ -91,8 +107,7 @@ def eligible(cond, age, sex):
     return cond.get("minAge", 0) <= age <= cond.get("maxAge", 200)
 
 
-def baseline_score(cond, complaints, covered_count, ans):
-    """Exact port of original rule-based Engine.kt scoring for fair benchmarking."""
+def rule_score_v1(cond, complaints, covered_count, ans):
     s = cond.get("supports") or {}
     keys = list(s.keys())
     positives = [k for k in keys if ans.get(k) is True]
@@ -104,22 +119,50 @@ def baseline_score(cond, complaints, covered_count, ans):
     explains = sum(1 for c in complaints if c in (cond.get("complaints") or []))
     share = got / total if total > 0 else 0.0
     base = got - lost + 2 * explains - 2 * (covered_count - explains)
-    score = base * (0.5 + share) if base >= 0 else base * (1.5 - share)
+    return (base * (0.5 + share) if base >= 0 else base * (1.5 - share)), share
+
+
+def rule_score_v2(cond, complaints, covered_count, ans, idf_map, own):
+    s = cond.get("supports") or {}
+    keys = list(s.keys())
+    positives = [k for k in keys if ans.get(k) is True]
+    missing = [k for k in keys if ans.get(k) is False]
+    contrary = [k for k in (cond.get("against") or []) if ans.get(k) is True]
+
+    def eff_w(k):
+        w = float(s[k])
+        idf = idf_map.get(k, 1.0)
+        if k in TIME_FINDINGS:
+            return w * 0.6
+        if k in own:
+            return w * 0.55
+        return w * (0.75 + 0.25 * idf)
+
+    total = sum(eff_w(k) for k in keys)
+    got = sum(eff_w(k) for k in positives)
+    # Sharper penalty for missing cardinal features (w >= 3) & contradicting clues
+    lost = sum(eff_w(k) * (0.78 if float(s[k]) >= 3 else 0.5) for k in missing) + len(contrary) * 2.8
+    explains = sum(1 for c in complaints if c in (cond.get("complaints") or []))
+    share = got / total if total > 0 else 0.0
+    base = got - lost + 2.1 * explains - 1.6 * (covered_count - explains)
+    score = base * (0.55 + 0.7 * share) if base >= 0 else base * (1.45 - 0.5 * share)
     return score, share
 
 
-def generate_case(rng, cid, cond, comp_to_cids, comp_to_findings, kb, partial_mode="mixed"):
-    """Simulate a realistic clinical history for condition `cid`."""
+def generate_case(rng, cid, cond, comp_to_findings, kb, mode="mixed"):
     c_comps = cond.get("complaints") or []
     if not c_comps:
         return None
 
-    # Select 1 or occasionally 2 presenting chief complaints
-    n_cc = 1 if (len(c_comps) == 1 or rng.random() < 0.78) else 2
+    if mode == "multi" and len(c_comps) >= 2:
+        n_cc = min(len(c_comps), rng.choice([2, 2, 3]) if len(c_comps) >= 3 else 2)
+    elif len(c_comps) == 1 or rng.random() < 0.72:
+        n_cc = 1
+    else:
+        n_cc = 2
     chosen_cc = rng.sample(c_comps, n_cc)
     own = expand_own_findings(kb, chosen_cc)
 
-    # Sample age & sex within eligible bounds
     only_sex = cond.get("sex")
     sex = only_sex if only_sex in ("m", "f") else rng.choice(["m", "f"])
     min_a = max(0, int(cond.get("minAge", 0) or 0))
@@ -128,25 +171,21 @@ def generate_case(rng, cid, cond, comp_to_cids, comp_to_findings, kb, partial_mo
         min_a, max_a = 0, 80
     age = rng.randint(min_a, max_a)
 
-    # Dropout rate (fraction of findings left unasked in a partial student history)
-    if partial_mode == "full":
-        ask_prob = rng.uniform(0.85, 1.0)
-    elif partial_mode == "partial":
-        ask_prob = rng.uniform(0.38, 0.72)
+    if mode == "partial":
+        ask_prob = rng.uniform(0.35, 0.72)
     else:
         r = rng.random()
         if r < 0.35:
-            ask_prob = rng.uniform(0.82, 1.0)   # thorough history
+            ask_prob = rng.uniform(0.84, 1.0)
         elif r < 0.80:
-            ask_prob = rng.uniform(0.45, 0.82)  # typical OPD history
+            ask_prob = rng.uniform(0.45, 0.84)
         else:
-            ask_prob = rng.uniform(0.28, 0.45)  # very early/sparse history
+            ask_prob = rng.uniform(0.28, 0.45)
 
     supports = cond.get("supports") or {}
     against = cond.get("against") or []
     raw_ans = {}
 
-    # Sample supporting findings
     for f, w in supports.items():
         if f in own:
             continue
@@ -154,14 +193,12 @@ def generate_case(rng, cid, cond, comp_to_cids, comp_to_findings, kb, partial_mo
             theta = WEIGHT_TO_THETA.get(int(w), 0.75)
             raw_ans[f] = rng.random() < theta
 
-    # Sample contradicting findings (usually absent, rare false positive)
     for f in against:
         if f in own:
             continue
-        if rng.random() < ask_prob * 0.85:
+        if rng.random() < ask_prob * 0.88:
             raw_ans[f] = rng.random() < AGAINST_THETA
 
-    # Pool sibling findings from competing diagnoses sharing the same chief complaint(s)
     siblings = set()
     for cc in chosen_cc:
         siblings.update(comp_to_findings.get(cc, ()))
@@ -171,60 +208,63 @@ def generate_case(rng, cid, cond, comp_to_cids, comp_to_findings, kb, partial_mo
 
     if siblings:
         sib_list = list(siblings)
-        # Add realistic negative findings (pertinent negatives)
-        k_neg = min(len(sib_list), rng.randint(0, 6))
+        k_neg = min(len(sib_list), rng.randint(0, 7))
         for f in rng.sample(sib_list, k_neg):
-            raw_ans[f] = rng.random() < 0.04  # occasional incidental noise positive
-
-        # Occasional extra noise positive from a sibling condition (comorbidity/overlap)
-        if rng.random() < 0.32:
+            raw_ans[f] = rng.random() < 0.035
+        if rng.random() < 0.30:
             raw_ans[rng.choice(sib_list)] = True
 
     ans = expand_answers(raw_ans, own)
     return {
         "y": cid,
+        "name": cond["name"],
         "cc": chosen_cc,
         "age": age,
         "sex": sex,
         "ans": ans,
-        "raw_ans": raw_ans,
         "own": own,
     }
 
 
-def compute_metrics(probs_list, labels):
-    n = len(labels)
+def pool_by_disease(probs, conditions):
+    """Pool entry probabilities across duplicate disease names."""
+    pooled = defaultdict(float)
+    for cid, p in probs.items():
+        pooled[conditions[cid]["name"]] += p
+    return pooled
+
+
+def compute_metrics_by_name(probs_list, target_names):
+    n = len(target_names)
     if n == 0:
         return {}
     top1 = top3 = top5 = 0
     nll = 0.0
     brier = 0.0
-    # 10-bin ECE on top predicted probability
     bins = [[0, 0.0, 0.0] for _ in range(10)]
 
-    for probs, y in zip(probs_list, labels):
+    for probs, y_name in zip(probs_list, target_names):
         ranked = sorted(probs.items(), key=lambda kv: -kv[1])
-        top_ids = [cid for cid, _ in ranked[:5]]
-        if top_ids and top_ids[0] == y:
+        top_names = [nm for nm, _ in ranked[:5]]
+        if top_names and top_names[0] == y_name:
             top1 += 1
-        if y in top_ids[:3]:
+        if y_name in top_names[:3]:
             top3 += 1
-        if y in top_ids[:5]:
+        if y_name in top_names[:5]:
             top5 += 1
 
-        p_true = max(1e-6, min(1.0, probs.get(y, 1e-6)))
+        p_true = max(1e-6, min(1.0, probs.get(y_name, 1e-6)))
         nll += -math.log(p_true)
 
-        # Multi-class Brier score
         s_p2 = sum(p * p for p in probs.values())
-        brier += s_p2 - 2.0 * probs.get(y, 0.0) + 1.0
+        brier += s_p2 - 2.0 * probs.get(y_name, 0.0) + 1.0
 
         if ranked:
-            pred_id, conf = ranked[0]
+            pred_nm, conf = ranked[0]
             b = min(9, int(conf * 10))
             bins[b][0] += 1
             bins[b][1] += conf
-            bins[b][2] += 1.0 if pred_id == y else 0.0
+            bins[b][2] += 1.0 if pred_nm == y_name else 0.0
 
     ece = sum((cnt / n) * abs((acc_s / cnt) - (conf_s / cnt)) for cnt, conf_s, acc_s in bins if cnt > 0)
     return {
@@ -238,26 +278,31 @@ def compute_metrics(probs_list, labels):
     }
 
 
-def eval_baseline(cases, conditions, comp_to_cids):
+def eval_rule(cases, conditions, comp_to_cids, version="v1", idf_map=None):
     n = len(cases)
     top1 = top3 = top5 = 0
     for case in cases:
         cands = set()
         for cc in case["cc"]:
             cands.update(comp_to_cids.get(cc, ()))
-        cands = [cid for cid in cands if eligible(conditions[cid], case["age"], case["sex"])]
+        elig = [cid for cid in cands if eligible(conditions[cid], case["age"], case["sex"])]
         covered = sum(1 for cc in case["cc"] if comp_to_cids.get(cc))
-        scored = []
-        for cid in cands:
-            sc, sh = baseline_score(conditions[cid], case["cc"], covered, case["ans"])
-            scored.append((cid, sc, sh))
-        scored.sort(key=lambda x: (-x[1], -x[2]))
-        ids = [x[0] for x in scored[:5]]
-        if ids and ids[0] == case["y"]:
+        best_by_name = {}
+        for cid in elig:
+            if version == "v1":
+                sc, sh = rule_score_v1(conditions[cid], case["cc"], covered, case["ans"])
+            else:
+                sc, sh = rule_score_v2(conditions[cid], case["cc"], covered, case["ans"], idf_map, case["own"])
+            nm = conditions[cid]["name"]
+            if nm not in best_by_name or (sc, sh) > best_by_name[nm]:
+                best_by_name[nm] = (sc, sh)
+        ranked = sorted(best_by_name.items(), key=lambda kv: (-kv[1][0], -kv[1][1]))
+        names = [x[0] for x in ranked[:5]]
+        if names and names[0] == case["name"]:
             top1 += 1
-        if case["y"] in ids[:3]:
+        if case["name"] in names[:3]:
             top3 += 1
-        if case["y"] in ids[:5]:
+        if case["name"] in names[:5]:
             top5 += 1
     return {
         "n": n,
@@ -281,26 +326,24 @@ def predict_logits(case, conditions, comp_to_cids, bias, wp, wn, cc_w):
     cands = set()
     for cc in case["cc"]:
         cands.update(comp_to_cids.get(cc, ()))
-    eligible_cands = [cid for cid in cands if eligible(conditions[cid], case["age"], case["sex"])]
-    if not eligible_cands:
+    elig = [cid for cid in cands if eligible(conditions[cid], case["age"], case["sex"])]
+    if not elig:
         return {}
-
     ans = case["ans"]
     own = case["own"]
     pos_f = [f for f, v in ans.items() if v is True]
     neg_f = [f for f, v in ans.items() if v is False]
 
     logits = {}
-    for cid in eligible_cands:
+    for cid in elig:
         z = bias[cid]
         c_cc = cc_w[cid]
         for cc in case["cc"]:
-            z += c_cc.get(cc, -0.5)
+            z += c_cc.get(cc, -0.55)
         c_wp = wp[cid]
         c_wn = wn[cid]
         for f in pos_f:
             if f in c_wp:
-                # Own/chief-complaint-implied findings count moderately so rare extras still matter
                 z += c_wp[f] * (0.45 if f in own else 1.0)
         for f in neg_f:
             if f in c_wn:
@@ -320,9 +363,16 @@ def main():
     kb = load_kb(kb_path)
     conditions = kb["conditions"]
     n_conds = len(conditions)
-    print(f"Loaded KB: {n_conds} conditions, {len(kb['findings'])} findings")
+    unique_names = len({c["name"] for c in conditions})
+    print(f"Loaded KB: {n_conds} entries ({unique_names} unique diseases), {len(kb['findings'])} findings")
 
-    # Build complaint -> condition IDs and complaint -> findings maps
+    # Compute IDF specificity map across conditions for improved rule_score_v2 & Bayesian init
+    df_counts = defaultdict(int)
+    for c in conditions:
+        for f in set((c.get("supports") or {}).keys()):
+            df_counts[f] += 1
+    idf_map = {f: min(2.4, max(0.5, math.log((n_conds + 1.0) / (df + 1.0)) / 3.0)) for f, df in df_counts.items()}
+
     comp_to_cids = defaultdict(list)
     comp_to_findings = defaultdict(set)
     for cid, cond in enumerate(conditions):
@@ -331,34 +381,39 @@ def main():
             comp_to_findings[cc].update((cond.get("supports") or {}).keys())
             comp_to_findings[cc].update(cond.get("against") or [])
 
-    # Generate stratified synthetic cohort: 60 train + 10 val + 10 test per condition = 35,040 cases
+    # Generate stratified synthetic cohort across all 499 condition entries
     train_cases = []
     val_cases = []
-    test_cases = []
-    test_partial_cases = []
+    test_mixed = []
+    test_partial = []
+    test_multi = []
     for cid, cond in enumerate(conditions):
         for _ in range(60):
-            c = generate_case(rng, cid, cond, comp_to_cids, comp_to_findings, kb, "mixed")
+            c = generate_case(rng, cid, cond, comp_to_findings, kb, "mixed")
             if c:
                 train_cases.append(c)
         for _ in range(10):
-            c = generate_case(rng, cid, cond, comp_to_cids, comp_to_findings, kb, "mixed")
+            c = generate_case(rng, cid, cond, comp_to_findings, kb, "mixed")
             if c:
                 val_cases.append(c)
         for _ in range(10):
-            c = generate_case(rng, cid, cond, comp_to_cids, comp_to_findings, kb, "mixed")
+            c = generate_case(rng, cid, cond, comp_to_findings, kb, "mixed")
             if c:
-                test_cases.append(c)
+                test_mixed.append(c)
         for _ in range(6):
-            c = generate_case(rng, cid, cond, comp_to_cids, comp_to_findings, kb, "partial")
+            c = generate_case(rng, cid, cond, comp_to_findings, kb, "partial")
             if c:
-                test_partial_cases.append(c)
+                test_partial.append(c)
+        if len(cond.get("complaints") or []) >= 2:
+            for _ in range(6):
+                c = generate_case(rng, cid, cond, comp_to_findings, kb, "multi")
+                if c:
+                    test_multi.append(c)
 
     rng.shuffle(train_cases)
-    print(f"Generated cohort: train={len(train_cases)}, val={len(val_cases)}, test={len(test_cases)}, test_partial={len(test_partial_cases)}")
+    print(f"Cohort: train={len(train_cases)}, val={len(val_cases)}, test_mixed={len(test_mixed)}, test_partial={len(test_partial)}, test_multi={len(test_multi)}")
 
-    # Stage 1: Fit Generative Bernoulli Naive Bayes MAP parameters theta[d, f] = P(f=1 | d)
-    # Count observed (present, total_asked) per (condition, finding) and global background
+    # Stage 1: Specificity-aware Generative Bernoulli Naive Bayes MAP estimation
     pos_counts = [defaultdict(float) for _ in range(n_conds)]
     ask_counts = [defaultdict(float) for _ in range(n_conds)]
     glob_pos = defaultdict(float)
@@ -373,12 +428,10 @@ def main():
                 pos_counts[y][f] += 1.0
                 glob_pos[f] += 1.0
 
-    # Background probability P(f=1) across cohort (Beta smoothed)
     bg_prob = {}
     for f, a in glob_ask.items():
-        bg_prob[f] = min(0.65, max(0.008, (glob_pos[f] + 1.0) / (a + 40.0)))
+        bg_prob[f] = min(0.65, max(0.008, (glob_pos[f] + 1.0) / (a + 42.0)))
 
-    # Conditional theta[d, f] and Bayesian LLR initialization for discriminative training
     theta = [dict() for _ in range(n_conds)]
     wp = [dict() for _ in range(n_conds)]
     wn = [dict() for _ in range(n_conds)]
@@ -390,54 +443,45 @@ def main():
         against = set(cond.get("against") or [])
         c_comps = cond.get("complaints") or []
 
-        # Mild prior favoring basic/common conditions slightly on zero-evidence ties
         bias[cid] = 0.08 if cond.get("basic") else 0.0
-
-        # Complaint affinity weights
         inv_c = 1.0 / max(1, len(c_comps))
         for cc in c_comps:
             cc_w[cid][cc] = round(0.45 + 0.55 * min(1.0, inv_c * 2.0), 4)
 
-        # Keep condition's own evidence findings + strong negative evidence
         for f, w in supports.items():
             prior_mean = WEIGHT_TO_THETA.get(int(w), 0.72)
-            # Beta prior strength alpha0 = 12 (anchors rare/unseen findings to textbook prior)
             alpha0 = 12.0
             p = (pos_counts[cid].get(f, 0.0) + prior_mean * alpha0) / (ask_counts[cid].get(f, 0.0) + alpha0)
             p = min(0.97, max(0.05, p))
             bg = bg_prob.get(f, BG_NOISE_DEFAULT)
-            # Smooth background upward slightly for universal symptoms like fever/acute
             if f in TIME_FINDINGS:
                 bg = max(bg, 0.32)
-            lr_pos = math.log(p / bg)
-            lr_neg = math.log((1.0 - p) / max(0.02, 1.0 - bg))
+            idf_boost = 0.85 + 0.15 * idf_map.get(f, 1.0)
+            damp = 0.52 if f in TIME_FINDINGS else 1.0
             theta[cid][f] = round(p, 3)
-            # Dampen time findings slightly so onset alone doesn't overpower pathognomonic signs
-            damp = 0.55 if f in TIME_FINDINGS else 1.0
-            wp[cid][f] = max(0.15, min(5.5, lr_pos * damp))
-            wn[cid][f] = max(-4.0, min(-0.08, lr_neg * damp))
+            wp[cid][f] = max(0.15, min(6.0, math.log(p / bg) * damp * idf_boost))
+            wn[cid][f] = max(-4.4, min(-0.08, math.log((1.0 - p) / max(0.02, 1.0 - bg)) * damp))
 
         for f in against:
             alpha0 = 12.0
             p = (pos_counts[cid].get(f, 0.0) + AGAINST_THETA * alpha0) / (ask_counts[cid].get(f, 0.0) + alpha0)
-            p = min(0.25, max(0.015, p))
+            p = min(0.22, max(0.015, p))
             bg = max(bg_prob.get(f, 0.08), 0.06)
             theta[cid][f] = round(p, 3)
-            wp[cid][f] = max(-5.0, min(-0.6, math.log(p / bg) - 0.5))
+            wp[cid][f] = max(-5.5, min(-0.7, math.log(p / bg) - 0.55))
             wn[cid][f] = max(0.0, min(0.45, math.log((1.0 - p) / max(0.02, 1.0 - bg))))
 
-    print(f"Stage 1 (MAP Naive Bayes) complete in {time.time() - t0:.1f}s")
+    print(f"Stage 1 (IDF-aware MAP Naive Bayes) done in {time.time() - t0:.1f}s")
 
-    # Stage 2: Discriminative Sparse Logistic Regression (Contrastive Softmax SGD w/ L2 + Cosine LR)
-    # Fine-tunes wp, wn, cc_w, bias directly on cross-entropy loss across competing conditions
-    epochs = 6
+    # Stage 2: Label-smoothed L2-regularized Contrastive Softmax SGD (7 epochs, cosine decay)
+    epochs = 7
     lr0 = 0.075
     l2 = 0.0018
+    eps = 0.015  # mild label smoothing prevents overconfident extreme logits
 
     for ep in range(epochs):
         rng.shuffle(train_cases)
-        # Cosine annealing learning rate
-        lr = lr0 * (0.15 + 0.85 * 0.5 * (1.0 + math.cos(math.pi * ep / epochs)))
+        lr = lr0 * (0.12 + 0.88 * 0.5 * (1.0 + math.cos(math.pi * ep / epochs)))
         ep_loss = 0.0
         ep_correct = 0
 
@@ -447,7 +491,8 @@ def main():
             for cc in case["cc"]:
                 cands.update(comp_to_cids.get(cc, ()))
             elig = [cid for cid in cands if eligible(conditions[cid], case["age"], case["sex"])]
-            if len(elig) < 2 or y not in elig:
+            n_el = len(elig)
+            if n_el < 2 or y not in elig:
                 continue
 
             ans = case["ans"]
@@ -460,7 +505,7 @@ def main():
                 z = bias[cid]
                 c_cc = cc_w[cid]
                 for cc in case["cc"]:
-                    z += c_cc.get(cc, -0.5)
+                    z += c_cc.get(cc, -0.55)
                 c_wp = wp[cid]
                 c_wn = wn[cid]
                 for f in pos_f:
@@ -477,9 +522,12 @@ def main():
             if max(probs.items(), key=lambda kv: kv[1])[0] == y:
                 ep_correct += 1
 
-            # Sparse gradient update for each eligible competing condition
+            smooth_other = eps / n_el
+            smooth_y = (1.0 - eps) + smooth_other
+
             for cid in elig:
-                err = probs[cid] - (1.0 if cid == y else 0.0)
+                target = smooth_y if cid == y else smooth_other
+                err = probs[cid] - target
                 if abs(err) < 1e-4:
                     continue
                 bias[cid] -= lr * (err * 0.35 + l2 * bias[cid])
@@ -490,85 +538,102 @@ def main():
                         c_cc[cc] -= lr * (err * 0.45 + l2 * (c_cc[cc] - 0.5))
 
                 c_wp = wp[cid]
+                sup_map = conditions[cid].get("supports") or {}
                 for f in pos_f:
                     if f in c_wp:
                         scale = 0.45 if f in own else 1.0
                         c_wp[f] -= lr * (err * scale + l2 * c_wp[f])
-                        # Keep clinical sign consistent (don't flip textbook support to negative)
-                        if f in (conditions[cid].get("supports") or {}):
-                            c_wp[f] = max(0.10, min(7.0, c_wp[f]))
+                        if f in sup_map:
+                            c_wp[f] = max(0.10, min(7.2, c_wp[f]))
                         else:
-                            c_wp[f] = max(-6.5, min(-0.25, c_wp[f]))
+                            c_wp[f] = max(-6.5, min(-0.30, c_wp[f]))
 
                 c_wn = wn[cid]
                 for f in neg_f:
                     if f in c_wn:
                         c_wn[f] -= lr * (err + l2 * c_wn[f])
-                        if f in (conditions[cid].get("supports") or {}):
-                            c_wn[f] = max(-5.5, min(-0.04, c_wn[f]))
+                        if f in sup_map:
+                            c_wn[f] = max(-5.8, min(-0.04, c_wn[f]))
                         else:
                             c_wn[f] = max(0.0, min(1.2, c_wn[f]))
 
         print(f"  Epoch {ep + 1}/{epochs} (lr={lr:.4f}): loss={ep_loss / len(train_cases):.4f}, acc={ep_correct / len(train_cases):.4f}")
 
-    # Stage 3: Post-hoc Temperature Scaling on held-out validation split
+    # Stage 3: Post-hoc Temperature Scaling on held-out val split (pooled by disease name)
     val_logits = [predict_logits(c, conditions, comp_to_cids, bias, wp, wn, cc_w) for c in val_cases]
-    val_labels = [c["y"] for c in val_cases]
+    val_names = [c["name"] for c in val_cases]
     best_t = 1.0
     best_nll = 1e9
-    for ti in range(40, 261, 5):  # T from 0.40 to 2.60
+    for ti in range(45, 251, 5):
         t_cand = ti / 100.0
         nll = 0.0
-        for lg, y in zip(val_logits, val_labels):
-            p = softmax_logits(lg, t_cand)
-            nll += -math.log(max(1e-7, p.get(y, 1e-7)))
+        for lg, y_nm in zip(val_logits, val_names):
+            p = pool_by_disease(softmax_logits(lg, t_cand), conditions)
+            nll += -math.log(max(1e-7, p.get(y_nm, 1e-7)))
         nll /= len(val_cases)
         if nll < best_nll:
             best_nll = nll
             best_t = t_cand
     print(f"Stage 3 (Temperature Scaling on val): best T={best_t:.2f}, val NLL={best_nll:.4f}")
 
-    # Stage 4: Strict held-out test evaluation vs rule-based baseline
-    test_probs = [softmax_logits(predict_logits(c, conditions, comp_to_cids, bias, wp, wn, cc_w), best_t) for c in test_cases]
-    test_metrics = compute_metrics(test_probs, [c["y"] for c in test_cases])
-    base_metrics = eval_baseline(test_cases, conditions, comp_to_cids)
+    # Stage 4: Strict held-out evaluation (pooled by disease name)
+    def eval_split(cases):
+        probs_list = [pool_by_disease(softmax_logits(predict_logits(c, conditions, comp_to_cids, bias, wp, wn, cc_w), best_t), conditions) for c in cases]
+        return compute_metrics_by_name(probs_list, [c["name"] for c in cases])
 
-    part_probs = [softmax_logits(predict_logits(c, conditions, comp_to_cids, bias, wp, wn, cc_w), best_t) for c in test_partial_cases]
-    part_metrics = compute_metrics(part_probs, [c["y"] for c in test_partial_cases])
-    base_part_metrics = eval_baseline(test_partial_cases, conditions, comp_to_cids)
+    m_mixed = eval_split(test_mixed)
+    b1_mixed = eval_rule(test_mixed, conditions, comp_to_cids, "v1")
+    b2_mixed = eval_rule(test_mixed, conditions, comp_to_cids, "v2", idf_map)
 
-    print("\n=== HELD-OUT TEST EVALUATION (unseen synthetic histories) ===")
-    print(f"  Mixed histories  (n={test_metrics['n']}):")
-    print(f"    Rule-based baseline : Top-1={base_metrics['top1']*100:.1f}%  Top-3={base_metrics['top3']*100:.1f}%  Top-5={base_metrics['top5']*100:.1f}%")
-    print(f"    Internify DxML v1.0 : Top-1={test_metrics['top1']*100:.1f}%  Top-3={test_metrics['top3']*100:.1f}%  Top-5={test_metrics['top5']*100:.1f}%  NLL={test_metrics['nll']:.3f}  Brier={test_metrics['brier']:.3f}  ECE={test_metrics['ece']:.3f}")
-    print(f"  Partial histories (n={part_metrics['n']}):")
-    print(f"    Rule-based baseline : Top-1={base_part_metrics['top1']*100:.1f}%  Top-3={base_part_metrics['top3']*100:.1f}%  Top-5={base_part_metrics['top5']*100:.1f}%")
-    print(f"    Internify DxML v1.0 : Top-1={part_metrics['top1']*100:.1f}%  Top-3={part_metrics['top3']*100:.1f}%  Top-5={part_metrics['top5']*100:.1f}%  NLL={part_metrics['nll']:.3f}  Brier={part_metrics['brier']:.3f}  ECE={part_metrics['ece']:.3f}")
+    m_part = eval_split(test_partial)
+    b1_part = eval_rule(test_partial, conditions, comp_to_cids, "v1")
+    b2_part = eval_rule(test_partial, conditions, comp_to_cids, "v2", idf_map)
 
-    # Export compact quantized JSON model (3 decimal places -> fast load on phones)
-    # Keyed by condition name index matching kb.conditions order
+    m_multi = eval_split(test_multi)
+    b1_multi = eval_rule(test_multi, conditions, comp_to_cids, "v1")
+    b2_multi = eval_rule(test_multi, conditions, comp_to_cids, "v2", idf_map)
+
+    print("\n=== HELD-OUT TEST EVALUATION (499 entries / 494 unique diseases) ===")
+    for label, m, b1, b2 in [
+        ("Mixed", m_mixed, b1_mixed, b2_mixed),
+        ("Partial", m_part, b1_part, b2_part),
+        ("Multi-CC", m_multi, b1_multi, b2_multi),
+    ]:
+        print(f"  {label} (n={m['n']}):")
+        print(f"    Rule v1 (old)    : Top-1={b1['top1']*100:.1f}%  Top-3={b1['top3']*100:.1f}%  Top-5={b1['top5']*100:.1f}%")
+        print(f"    Rule v2 (IDF+)   : Top-1={b2['top1']*100:.1f}%  Top-3={b2['top3']*100:.1f}%  Top-5={b2['top5']*100:.1f}%")
+        print(f"    DxML v2.0        : Top-1={m['top1']*100:.1f}%  Top-3={m['top3']*100:.1f}%  Top-5={m['top5']*100:.1f}%  NLL={m['nll']:.3f}  Brier={m['brier']:.3f}  ECE={m['ece']:.3f}")
+
     model = {
-        "version": "1.0",
+        "version": "2.0",
         "name": "Internify DxML",
-        "algorithm": "MAP Naive Bayes + L2 Contrastive Softmax Logistic + Temperature Calibration",
+        "algorithm": "IDF-MAP Naive Bayes + Label-Smoothed Contrastive Softmax Logistic + Temperature Calibration",
         "trainedAt": datetime.now(timezone.utc).strftime("%Y-%m-%d"),
         "seed": SEED,
         "temperature": round(best_t, 3),
         "nConditions": n_conds,
+        "nUniqueDiseases": unique_names,
         "nFeatures": len(kb["findings"]),
         "cohort": {
             "train": len(train_cases),
             "val": len(val_cases),
-            "test": len(test_cases),
-            "testPartial": len(test_partial_cases),
+            "test": len(test_mixed),
+            "testPartial": len(test_partial),
+            "testMulti": len(test_multi),
         },
         "metrics": {
-            "mixed": test_metrics,
-            "mixedBaseline": base_metrics,
-            "partial": part_metrics,
-            "partialBaseline": base_part_metrics,
+            "mixed": m_mixed,
+            "mixedBaseline": b1_mixed,
+            "mixedRuleV2": b2_mixed,
+            "partial": m_part,
+            "partialBaseline": b1_part,
+            "partialRuleV2": b2_part,
+            "multi": m_multi,
+            "multiBaseline": b1_multi,
+            "multiRuleV2": b2_multi,
         },
         "bg": {f: round(p, 3) for f, p in sorted(bg_prob.items()) if p >= 0.015},
+        "idf": {f: round(v, 3) for f, v in sorted(idf_map.items())},
         "conditions": [],
     }
 
