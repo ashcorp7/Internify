@@ -1,0 +1,9 @@
+{
+  "versionCode": 13,
+  "versionName": "1.12",
+  "apkUrl": "https://ashcorp7.github.io/Internify/downloads/Internify.apk",
+  "size": "1.5 MB",
+  "sha256": "7ebd87e3635f89fedfc5d20b49ef23d1c9c0d8399863e0dbb80d40c2b94293ed",
+  "releaseNotes": "Automatic update notifications (background + in-app), Premium QBank pack importer (.zip/.json), complete 936-entry EN/HI/MR translations, and DxML v2.0.",
+  "updatedAt": "2026-12-27"
+}

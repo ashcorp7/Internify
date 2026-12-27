@@ -1,5 +1,5 @@
 // Internify offline-ready service worker (GitHub Pages subpath safe)
-const CACHE_NAME = "internify-v1.12-pwa";
+const CACHE_NAME = "internify-v1.13-pwa";
 const APP_SHELL = [
   "./",
   "./index.html",
@@ -49,9 +49,9 @@ self.addEventListener("fetch", (event) => {
   if (req.method !== "GET") return;
 
   const url = new URL(req.url);
-  // Never intercept APK downloads or non-HTTP requests
+  // Never intercept APK downloads, update manifest, or non-HTTP requests
   if (url.protocol !== "http:" && url.protocol !== "https:") return;
-  if (url.pathname.includes("/downloads/") || url.pathname.endsWith(".apk")) return;
+  if (url.pathname.includes("/downloads/") || url.pathname.endsWith(".apk") || url.pathname.endsWith("/version.json")) return;
 
   // Same-origin app shell & data: network-first so updates arrive immediately when online,
   // with cached fallback for offline PWA usage on iOS and Android.

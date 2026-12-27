@@ -5,7 +5,7 @@ Full web port of **Internify v1.6** by **AshCorp** with exact feature parity and
 ## Features
 - **Animated Splash Screen** — Cyan-to-navy gradient, animated monogram, ECG pulse sweep, `INTERNIFY · CLINICAL PREP`, and AshCorp logo.
 - **Responsive Study-Lamp Welcome Screen** — Works seamlessly in both **portrait** and **landscape**; asks for Name, College name, and Year (`1st`, `2nd`, `3rd`, `Final`, `Intern`, `Other`). Tap the lamp to toggle its light beam!
-- **Home Dashboard** — Study streak, today's minutes, histories completed, Continue History card, Clinical Examination & Practice Patients cards, **Download Android APK (`v1.11 · 1.5 MB`)** banner + install guide (including iOS Safari Add to Home Screen), weekly goal dots, Google Calendar reminder, and Share.
+- **Home Dashboard** — Study streak, today's minutes, histories completed, Continue History card, Clinical Examination & Practice Patients cards, **Download Android APK (`v1.12 · 1.5 MB`)** banner + install guide (including iOS Safari Add to Home Screen), weekly goal dots, Google Calendar reminder, and Share.
 - **PWA & iOS Home Screen Support** — Includes `manifest.json` (fixed `192x192` & `512x512` `any`/`maskable` icons), dedicated `180x180` `apple-touch-icon.png`, iOS standalone meta tags, safe-area top/bottom padding, and an offline-ready `sw.js` service worker.
 - **Guided History Taking (EN / HI / MR) + ML Engine (`DxML v2.0`)** — Complete Devanagari Hindi & Roman Marathi translations across all **936 `trDict` entries**, `opening`, `kb.findings`, and cards. Calibrated client-side ML engine (`js/ml_engine.js`, weights in `data/dx_model.json`, trained with `scripts/train_dx_model.py`) over **499 condition entries (494 unique diseases), 624 findings, 178 complaints, and 45 urgent red flags**. Features IDF-aware MAP Naive Bayes + label-smoothed contrastive softmax logistic regression + temperature scaling (`T=0.80`), semantic finding aliases, disease-name probability pooling, live Shannon Entropy / Expected Information Gain (`EIG`) questioning, and side-by-side classic comparison.
 - **ML Diagnosis Correlator (`#dx`)** — Standalone fast tool to select complaints, age, sex, and Yes/No findings and watch calibrated probabilities update in real time.
@@ -33,4 +33,4 @@ Full web port of **Internify v1.6** by **AshCorp** with exact feature parity and
 4. Your site will be live at `https://<your-username>.github.io/internify/` — and students can download and install `downloads/Internify.apk` directly from the site!
 
 ## Updating the APK Later
-Replace `downloads/Internify.apk` with a newer signed build and update `APK_VERSION`, `APK_SIZE`, and `APK_SHA256` at the top of `js/app.js`.
+Replace `downloads/Internify.apk` with a newer signed build, bump `versionCode` / `versionName` / `sha256` in `version.json` (which triggers automatic notifications in installed Android apps), and update `APK_VERSION`, `APK_SIZE`, and `APK_SHA256` at the top of `js/app.js`.
