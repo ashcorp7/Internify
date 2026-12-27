@@ -1,9 +1,9 @@
 {
-  "versionCode": 17,
-  "versionName": "1.16",
+  "versionCode": 18,
+  "versionName": "1.17",
   "apkUrl": "https://ashcorp7.github.io/Internify/downloads/Internify.apk",
-  "size": "1.7 MB",
-  "sha256": "947403e6bb866cd4b2de763ed9dffd3a5f33543103c83756a6ad28db40b22e3f",
-  "releaseNotes": "Updated QBank pack purchase contact to Telegram (@jackofall3318) with one-tap copy.",
+  "size": "1.9 MB",
+  "sha256": "397894091a047370b571f6235bb223ad7e5c3d4e1a89a44546feb4ed27152a51",
+  "releaseNotes": "Redesigned Clinical Examination (General w/ PICKLE & Vitals + Systemic RS/CVS/Abdomen/CNS w/ step explanations), revamped Diary (Study Goals w/ progress ring, Duty Reminders & Shift Alerts, quick-log Logbook), and stylized Calculators with color-coded interpretations.",
   "updatedAt": "2026-12-27"
 }

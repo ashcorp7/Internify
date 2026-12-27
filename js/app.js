@@ -9,13 +9,13 @@ import { renderDxCorrelator } from "./dx.js";
 import { renderPatients } from "./patients.js";
 import { renderQBank, recordQBankAnswer } from "./qbank.js";
 import { QBankStore } from "./qbank_store.js";
-import { renderExams, renderCalcs, renderLogbook, renderDuty, pauseExamTimer } from "./tools.js";
+import { renderExams, renderCalcs, renderGoals, renderLogbook, renderDuty, pauseExamTimer } from "./tools.js";
 
 const GOAL_MINS = 15;
 const APK_PATH = "downloads/Internify.apk";
-const APK_VERSION = "v1.16";
-const APK_SIZE = "1.7 MB";
-const APK_SHA256 = "947403e6bb866cd4b2de763ed9dffd3a5f33543103c83756a6ad28db40b22e3f";
+const APK_VERSION = "v1.17";
+const APK_SIZE = "1.9 MB";
+const APK_SHA256 = "397894091a047370b571f6235bb223ad7e5c3d4e1a89a44546feb4ed27152a51";
 const STUDY_ROUTES = new Set(["history", "dx", "exam", "patients", "qbank"]);
 
 const esc = Formats.esc;
@@ -280,7 +280,7 @@ function renderChrome(isWelcome) {
     ["calc", "Calc", Icons.calc],
     ["logbook", "Diary", Icons.book]
   ];
-  const activeTab = ["data", "exam"].includes(route) ? "home" : route === "duty" ? "logbook" : route === "dx" ? "history" : route;
+  const activeTab = ["data", "exam"].includes(route) ? "home" : (route === "duty" || route === "goals") ? "logbook" : route === "dx" ? "history" : route;
   bottom.innerHTML = `<div class="bottom-nav-inner">${tabs.map(([id, title, ic]) => `
     <button class="nav-tab ${id === "qbank" ? "gold-tab" : ""} ${activeTab === id ? "active" : ""}" data-nav="${id}">
       <span class="tab-bar"></span>
@@ -303,8 +303,9 @@ function openMenu() {
     ["Virtual patients (100 cases)", () => navigate("patients")],
     ["Clinical examination", () => navigate("exam")],
     ["Calculators (15)", () => navigate("calc")],
+    ["Diary: Study goals", () => navigate("goals")],
+    ["Diary: Duty & reminders", () => navigate("duty")],
     ["Diary: Logbook", () => navigate("logbook")],
-    ["Diary: Duty & roster", () => navigate("duty")],
     ["Profile & backup", () => navigate("data")],
     ...(standalone ? [] : [[
       isIos ? "Install on iPhone / iPad (iOS)" : `Download Android APK (${APK_VERSION} · ${APK_SIZE})`,
@@ -469,7 +470,7 @@ async function renderHome(root) {
     <div class="tools-list mb-14">
       <button class="tool-card" data-r="exam">
         <img class="tool-card-icon" src="assets/tool_exam.png" alt="" />
-        <div class="tool-card-body"><strong>Clinical Examination</strong><span>Step-by-step checklists</span></div>
+        <div class="tool-card-body"><strong>Clinical Examination</strong><span>General (PICKLE) &amp; Systemic guides</span></div>
         <span class="tool-card-chev" aria-hidden="true">›</span>
       </button>
       <button class="tool-card" data-r="patients">
@@ -479,17 +480,22 @@ async function renderHome(root) {
       </button>
       <button class="tool-card" data-r="calc">
         <img class="tool-card-icon" src="assets/tool_calc.png" alt="" />
-        <div class="tool-card-body"><strong>Calculators</strong><span>15 bedside numbers</span></div>
+        <div class="tool-card-body"><strong>Calculators</strong><span>15 formulas · color-coded results</span></div>
+        <span class="tool-card-chev" aria-hidden="true">›</span>
+      </button>
+      <button class="tool-card" data-r="goals">
+        <img class="tool-card-icon" src="assets/diary_goals.png" alt="" />
+        <div class="tool-card-body"><strong>Study Goals</strong><span>Daily hours &amp; subject targets</span></div>
+        <span class="tool-card-chev" aria-hidden="true">›</span>
+      </button>
+      <button class="tool-card" data-r="duty">
+        <img class="tool-card-icon" src="assets/diary_reminder.png" alt="" />
+        <div class="tool-card-body"><strong>Duty &amp; Reminders</strong><span>Shift alerts, calendar &amp; attendance</span></div>
         <span class="tool-card-chev" aria-hidden="true">›</span>
       </button>
       <button class="tool-card" data-r="logbook">
         <img class="tool-card-icon" src="assets/tool_logbook.png" alt="" />
-        <div class="tool-card-body"><strong>Logbook</strong><span>Cases and procedures</span></div>
-        <span class="tool-card-chev" aria-hidden="true">›</span>
-      </button>
-      <button class="tool-card" data-r="duty">
-        <img class="tool-card-icon" src="assets/tool_duty.png" alt="" />
-        <div class="tool-card-body"><strong>Duty &amp; roster</strong><span>Attendance &amp; calendar</span></div>
+        <div class="tool-card-body"><strong>Logbook</strong><span>Cases, procedures &amp; quick logs</span></div>
         <span class="tool-card-chev" aria-hidden="true">›</span>
       </button>
     </div>
@@ -729,6 +735,7 @@ function render(scrollTop = false) {
       case "qbank": renderQBank(root, subId, ctx); break;
       case "exam": renderExams(root, subId, ctx); break;
       case "calc": renderCalcs(root, subId, ctx); break;
+      case "goals": renderGoals(root, ctx); break;
       case "logbook": renderLogbook(root, ctx); break;
       case "duty": renderDuty(root, ctx); break;
       case "data": renderProfile(root); break;

@@ -1,9 +1,10 @@
 // localStorage store — 100% backup-compatible with the native Internify Android app
 const PREFIX = "ashintern.";
-const LIST_KEYS = new Set(["log", "duties", "postings", "qb_modules"]);
+const LIST_KEYS = new Set(["log", "duties", "postings", "qb_modules", "study_goals"]);
 const BACKUP_KEYS = [
   "me", "log", "duties", "postings", "scores", "activity",
-  "quiz", "sum", "hx2", "time", "hxDone", "qb_stats", "qb_wrong", "qb_modules"
+  "quiz", "sum", "hx2", "time", "hxDone", "qb_stats", "qb_wrong", "qb_modules",
+  "study_goals", "goal_meta", "duty_reminder"
 ];
 
 export const Store = {
@@ -139,9 +140,11 @@ export const Formats = {
     for (const e of log) lines.push(cols.map((c) => cell(e[c])).join(","));
     return "\uFEFF" + lines.join("\r\n");
   },
-  icsForDuties(duties) {
+  icsForDuties(duties, leadMins = 120) {
     const clean = (s) => String(s ?? "").replace(/([\\;,])/g, "\\$1").replace(/\n/g, " ");
     const stamp = new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d+Z$/, "Z");
+    const mins = Math.max(15, Number(leadMins) || 120);
+    const trigger = mins % 60 === 0 ? `-PT${mins / 60}H` : `-PT${mins}M`;
     const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Internify//EN"];
     for (const d of duties) {
       if (!d.date || !/^\d{4}-\d{2}-\d{2}$/.test(d.date)) continue;
@@ -163,8 +166,8 @@ export const Formats = {
         `SUMMARY:${summary}`,
         "BEGIN:VALARM",
         "ACTION:DISPLAY",
-        "DESCRIPTION:Duty reminder",
-        "TRIGGER:-PT2H",
+        "DESCRIPTION:Internify duty reminder",
+        `TRIGGER:${trigger}`,
         "END:VALARM",
         "END:VEVENT"
       );
