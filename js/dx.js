@@ -1,4 +1,4 @@
-// Standalone ML Diagnosis Correlator + shared assessment card renderer
+// Standalone Diagnosis Finder + shared assessment card renderer
 import { Formats } from "./store.js";
 import { AppData } from "./data.js";
 import { Engine } from "./engine.js";
@@ -24,7 +24,7 @@ export function renderDxCardsHtml(a, findings, modelInfo, mode = "ml") {
     ? `
       <div class="row mb-10" style="flex-wrap:wrap;justify-content:space-between;gap:6px;">
         <div class="row" style="gap:6px;">
-          <span class="badge solid">DxML v${esc(modelInfo?.version || "1.0")}</span>
+          <span class="badge solid">Diagnova v${esc(modelInfo?.version || "2.0")}</span>
           <span class="tiny muted">${a.candidateCount || 0} eligible · certainty ${a.certaintyPct ?? 0}%</span>
         </div>
         <button id="dx-mode-toggle" class="chip" style="padding:4px 10px;font-size:11.5px;">Compare classic</button>
@@ -35,7 +35,7 @@ export function renderDxCardsHtml(a, findings, modelInfo, mode = "ml") {
     : `
       <div class="row mb-10" style="flex-wrap:wrap;justify-content:space-between;gap:6px;">
         <span class="badge">Rule-based textbook fit</span>
-        ${MLEngine.isReady(AppData.dxModel) ? `<button id="dx-mode-toggle" class="chip active" style="padding:4px 10px;font-size:11.5px;">Back to DxML</button>` : ""}
+        ${MLEngine.isReady(AppData.dxModel) ? `<button id="dx-mode-toggle" class="chip active" style="padding:4px 10px;font-size:11.5px;">Back to Diagnova</button>` : ""}
       </div>`;
 
   const dxCard = (r, tag) => {
@@ -152,8 +152,8 @@ export function renderDxCorrelator(root, _subId, ctx) {
 
   root.innerHTML = `
     <div class="page-head">
-      <h1>ML Diagnosis Correlator</h1>
-      <p>Correlate chief complaints &amp; findings with calibrated probable diagnoses (${MLEngine.isReady(model) ? `DxML v${esc(modelInfo.version)}` : "rule-based fallback"})</p>
+      <h1>Diagnosis Finder</h1>
+      <p>Correlate chief complaints &amp; findings with calibrated probable diagnoses (${MLEngine.isReady(model) ? `Diagnova v${esc(modelInfo.version)}` : "rule-based fallback"})</p>
     </div>
 
     <div class="card">

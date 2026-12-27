@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Train Internify DxML v2.0 — calibrated, interpretable, offline ML diagnostic
+Train Diagnova v2.0 — calibrated, interpretable, offline ML diagnostic
 correlation engine for the expanded 499-entry (494 unique disease) / 624-finding
 / 178-complaint clinical KB.
 
@@ -602,11 +602,11 @@ def main():
         print(f"  {label} (n={m['n']}):")
         print(f"    Rule v1 (old)    : Top-1={b1['top1']*100:.1f}%  Top-3={b1['top3']*100:.1f}%  Top-5={b1['top5']*100:.1f}%")
         print(f"    Rule v2 (IDF+)   : Top-1={b2['top1']*100:.1f}%  Top-3={b2['top3']*100:.1f}%  Top-5={b2['top5']*100:.1f}%")
-        print(f"    DxML v2.0        : Top-1={m['top1']*100:.1f}%  Top-3={m['top3']*100:.1f}%  Top-5={m['top5']*100:.1f}%  NLL={m['nll']:.3f}  Brier={m['brier']:.3f}  ECE={m['ece']:.3f}")
+        print(f"    Diagnova v2.0    : Top-1={m['top1']*100:.1f}%  Top-3={m['top3']*100:.1f}%  Top-5={m['top5']*100:.1f}%  NLL={m['nll']:.3f}  Brier={m['brier']:.3f}  ECE={m['ece']:.3f}")
 
     model = {
         "version": "2.0",
-        "name": "Internify DxML",
+        "name": "Diagnova",
         "algorithm": "IDF-MAP Naive Bayes + Label-Smoothed Contrastive Softmax Logistic + Temperature Calibration",
         "trainedAt": datetime.now(timezone.utc).strftime("%Y-%m-%d"),
         "seed": SEED,

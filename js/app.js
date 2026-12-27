@@ -13,9 +13,9 @@ import { renderExams, renderCalcs, renderLogbook, renderDuty, pauseExamTimer } f
 
 const GOAL_MINS = 15;
 const APK_PATH = "downloads/Internify.apk";
-const APK_VERSION = "v1.12";
+const APK_VERSION = "v1.13";
 const APK_SIZE = "1.5 MB";
-const APK_SHA256 = "7ebd87e3635f89fedfc5d20b49ef23d1c9c0d8399863e0dbb80d40c2b94293ed";
+const APK_SHA256 = "b4788ab47440dc9cd045341a673092eb7fe83b4a89ab571ace564437761d38dd";
 const STUDY_ROUTES = new Set(["history", "dx", "exam", "patients", "qbank"]);
 
 const esc = Formats.esc;
@@ -181,7 +181,7 @@ function openInstallGuide(preferredTab = "") {
         <div class="install-step"><div class="install-num">1</div><div>Tap <strong>Download APK (${APK_SIZE})</strong> below to save <code>Internify.apk</code> to your Android phone or tablet.</div></div>
         <div class="install-step"><div class="install-num">2</div><div>Open the downloaded file from your browser Downloads or Files app.</div></div>
         <div class="install-step"><div class="install-num">3</div><div>If Android asks, allow <strong>&ldquo;Install unknown apps&rdquo;</strong> for your browser/Files app, then tap <strong>Install</strong> (or <strong>Update</strong> over an older version).</div></div>
-        <div class="install-step" style="border-bottom:0;"><div class="install-num">4</div><div>All <strong>100 virtual patients</strong>, history wizard, DxML v2.0, exams, calculators &amp; diary work offline inside the app.</div></div>
+        <div class="install-step" style="border-bottom:0;"><div class="install-num">4</div><div>All <strong>100 virtual patients</strong>, history wizard, Diagnova v2.0, exams, calculators &amp; diary work offline inside the app.</div></div>
         <p class="tiny mono muted mt-6" style="word-break:break-all;">SHA-256: ${APK_SHA256}</p>
         <div class="grid-2 mt-10">
           <a class="btn btn-primary" href="${APK_PATH}" download="Internify.apk">${Icons.download} Download APK</a>
@@ -298,7 +298,7 @@ function openMenu() {
   const items = [
     ["Home", () => navigate("home")],
     ["History (EN/HI/MR)", () => navigate("history")],
-    ["ML Diagnosis Correlator", () => navigate("dx")],
+    ["Diagnosis Finder", () => navigate("dx")],
     ["QBank (Premium packs)", () => navigate("qbank")],
     ["Virtual patients (100 cases)", () => navigate("patients")],
     ["Clinical examination", () => navigate("exam")],
@@ -461,7 +461,7 @@ async function renderHome(root) {
 
     <div class="sec-head"><h2>Other tools</h2></div>
     <hr class="divider" />
-    <button class="tool-row" data-r="dx"><strong>ML Diagnosis Correlator</strong><span>DxML v2.0 · probabilities &amp; EIG</span></button>
+    <button class="tool-row" data-r="dx"><strong>Diagnosis Finder</strong><span>Diagnova v2.0 · probabilities &amp; EIG</span></button>
     <button class="tool-row" data-r="qbank"><strong>QBank</strong><span id="hm-qb-sub">Premium · Import QBank pack</span></button>
     <button class="tool-row" data-r="calc"><strong>Calculators</strong><span>15 bedside numbers</span></button>
     <button class="tool-row" data-r="logbook"><strong>Logbook</strong><span>Cases and procedures</span></button>
@@ -485,6 +485,18 @@ async function renderHome(root) {
         <span class="tiny" style="color:var(--tint);font-weight:700;">Tell your batchmates</span>
       </button>
     </div>
+
+    <footer class="card mt-14" style="text-align:center;padding:18px 14px;background:linear-gradient(135deg,#0B1220 0%,#0F2954 100%);border-color:rgba(255,255,255,0.12);color:#F1F5F9;">
+      <img src="assets/ic_ashcorp_logo.png" alt="AshCorp" style="height:28px;width:auto;margin:0 auto 6px;display:block;object-fit:contain;" />
+      <p class="tiny" style="margin:0 0 11px;color:#B8CDE8;">Developed with intention by <strong style="color:#FFFFFF;">AshCorp</strong></p>
+      <div class="row" style="justify-content:center;gap:8px;flex-wrap:wrap;">
+        <a class="btn btn-glass btn-sm" href="https://www.instagram.com/ashcorp._?knvt=dGk0dDBsN3cxNWw2" target="_blank" rel="noopener noreferrer" style="display:inline-flex;align-items:center;gap:6px;color:#FFFFFF;border-color:rgba(255,255,255,0.28);">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="0.8" fill="currentColor" stroke="none"/></svg>
+          <span>@ashcorp._</span>
+        </a>
+        <a class="btn btn-glass btn-sm" href="https://ashcorp7.github.io/ashcorp/" target="_blank" rel="noopener noreferrer" style="color:#FFFFFF;border-color:rgba(255,255,255,0.28);">AshCorp Site</a>
+      </div>
+    </footer>
   `;
 
   root.querySelector("#hm-avatar").onclick = () => navigate("data", "");
@@ -607,7 +619,7 @@ function renderProfile(root) {
     </div>` : `
     <div class="card accent">
       <strong style="font-size:16px;display:block;margin-bottom:4px;">Android App (APK)</strong>
-      <p class="small muted mb-10" style="margin-top:0;">Install Internify ${APK_VERSION} (${APK_SIZE}) directly on your Android device — offline 100 patients, history wizard, DxML v2.0, exams, calculators &amp; more.</p>
+      <p class="small muted mb-10" style="margin-top:0;">Install Internify ${APK_VERSION} (${APK_SIZE}) directly on your Android device — offline 100 patients, history wizard, Diagnova v2.0, exams, calculators &amp; more.</p>
       <div class="grid-2">
         <a class="btn btn-primary" href="${APK_PATH}" download="Internify.apk">${Icons.download} Download APK</a>
         <button id="pr-apk-help" class="btn btn-outline">Install guide</button>

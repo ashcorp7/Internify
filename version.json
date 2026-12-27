@@ -1,9 +1,9 @@
 {
-  "versionCode": 13,
-  "versionName": "1.12",
+  "versionCode": 14,
+  "versionName": "1.13",
   "apkUrl": "https://ashcorp7.github.io/Internify/downloads/Internify.apk",
   "size": "1.5 MB",
-  "sha256": "7ebd87e3635f89fedfc5d20b49ef23d1c9c0d8399863e0dbb80d40c2b94293ed",
-  "releaseNotes": "Automatic update notifications (background + in-app), Premium QBank pack importer (.zip/.json), complete 936-entry EN/HI/MR translations, and DxML v2.0.",
+  "sha256": "b4788ab47440dc9cd045341a673092eb7fe83b4a89ab571ace564437761d38dd",
+  "releaseNotes": "Renamed ML Diagnosis Correlator to Diagnosis Finder (powered by Diagnova v2.0) and added AshCorp branding with Instagram (@ashcorp._) on the Home footer.",
   "updatedAt": "2026-12-27"
 }

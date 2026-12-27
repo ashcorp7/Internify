@@ -1,4 +1,4 @@
-// Internify DxML v2.0 — client-side ML diagnostic correlation engine
+// Diagnova v2.0 — client-side ML diagnostic correlation engine
 // Runs offline using weights trained by scripts/train_dx_model.py (data/dx_model.json):
 //   • IDF-aware MAP Bernoulli Naive Bayes conditional probabilities P(f=1 | d)
 //   • Label-smoothed L2-regularized Contrastive Softmax Logistic Regression
@@ -309,7 +309,7 @@ export const MLEngine = {
   info(model) {
     if (!this.isReady(model)) return null;
     return {
-      name: model.name || "Internify DxML",
+      name: model.name || "Diagnova",
       version: model.version || "2.0",
       algorithm: model.algorithm || "IDF-MAP Naive Bayes + Softmax Logistic",
       trainedAt: model.trainedAt || "",
