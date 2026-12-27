@@ -1,5 +1,5 @@
 // Internify offline-ready service worker (GitHub Pages subpath safe)
-const CACHE_NAME = "internify-v1.14-pwa";
+const CACHE_NAME = "internify-v1.15-pwa";
 const APP_SHELL = [
   "./",
   "./index.html",
@@ -9,6 +9,14 @@ const APP_SHELL = [
   "./assets/ic_ashcorp_logo.png",
   "./assets/ic_brand.png",
   "./assets/icon.png",
+  "./assets/tool_diagnova.png",
+  "./assets/tool_qbank.png",
+  "./assets/tool_exam.png",
+  "./assets/tool_patients.png",
+  "./assets/tool_calc.png",
+  "./assets/tool_logbook.png",
+  "./assets/tool_duty.png",
+  "./assets/tool_qb_perf.png",
   "./js/app.js",
   "./js/data.js",
   "./js/dx.js",

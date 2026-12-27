@@ -1,9 +1,9 @@
 {
-  "versionCode": 14,
-  "versionName": "1.13",
+  "versionCode": 15,
+  "versionName": "1.14",
   "apkUrl": "https://ashcorp7.github.io/Internify/downloads/Internify.apk",
-  "size": "1.5 MB",
-  "sha256": "b4788ab47440dc9cd045341a673092eb7fe83b4a89ab571ace564437761d38dd",
-  "releaseNotes": "Renamed ML Diagnosis Correlator to Diagnosis Finder (powered by Diagnova v2.0) and added AshCorp branding with Instagram (@ashcorp._) on the Home footer.",
+  "size": "1.7 MB",
+  "sha256": "6e1c4d472aebb963b6dc5744a7f6a456bd9319603977fd4a6ecece502ff7abc9",
+  "releaseNotes": "Redesigned Home cards (Diagnosis Finder & golden QBank), golden QBank theme throughout, and custom generated icons for every tool in Other tools.",
   "updatedAt": "2026-12-27"
 }

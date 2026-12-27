@@ -137,7 +137,8 @@ function renderLockedScreen(root, ctx, rerender) {
     </div>
 
     <div class="card accent" style="padding:26px 20px;text-align:center;">
-      <span class="badge solid" style="margin-bottom:12px;letter-spacing:0.08em;">🔒 PREMIUM CONTENT</span>
+      <img src="assets/tool_qbank.png" alt="QBank" style="width:68px;height:68px;border-radius:16px;margin:0 auto 12px;display:block;box-shadow:0 8px 20px rgba(217,155,22,0.28);" />
+      <span class="badge solid" style="margin-bottom:10px;letter-spacing:0.08em;">PREMIUM CONTENT</span>
       <h2 style="margin:6px 0 8px;font-size:24px;font-weight:800;letter-spacing:-0.02em;">Unlock with a QBank Pack</h2>
       <p class="small muted" style="max-width:460px;margin:0 auto 16px;line-height:1.55;">
         The built-in QBank database is locked as paid Premium content. If you have purchased a QBank dataset from AshCorp, select your <code>.zip</code> or <code>.json</code> pack file below to unlock practice immediately — and import multiple packs anytime.

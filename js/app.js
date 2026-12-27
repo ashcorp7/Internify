@@ -13,9 +13,9 @@ import { renderExams, renderCalcs, renderLogbook, renderDuty, pauseExamTimer } f
 
 const GOAL_MINS = 15;
 const APK_PATH = "downloads/Internify.apk";
-const APK_VERSION = "v1.13";
-const APK_SIZE = "1.5 MB";
-const APK_SHA256 = "b4788ab47440dc9cd045341a673092eb7fe83b4a89ab571ace564437761d38dd";
+const APK_VERSION = "v1.14";
+const APK_SIZE = "1.7 MB";
+const APK_SHA256 = "6e1c4d472aebb963b6dc5744a7f6a456bd9319603977fd4a6ecece502ff7abc9";
 const STUDY_ROUTES = new Set(["history", "dx", "exam", "patients", "qbank"]);
 
 const esc = Formats.esc;
@@ -282,7 +282,7 @@ function renderChrome(isWelcome) {
   ];
   const activeTab = ["data", "exam"].includes(route) ? "home" : route === "duty" ? "logbook" : route === "dx" ? "history" : route;
   bottom.innerHTML = `<div class="bottom-nav-inner">${tabs.map(([id, title, ic]) => `
-    <button class="nav-tab ${activeTab === id ? "active" : ""}" data-nav="${id}">
+    <button class="nav-tab ${id === "qbank" ? "gold-tab" : ""} ${activeTab === id ? "active" : ""}" data-nav="${id}">
       <span class="tab-bar"></span>
       ${ic}
       <span>${title}</span>
@@ -426,13 +426,19 @@ async function renderHome(root) {
     </div>
 
     <div class="grid-2 mb-10">
-      <button id="hm-exam" class="card accent clickable" style="margin:0;text-align:left;">
-        <strong style="font-size:15px;display:block;margin-bottom:2px;">Clinical Examination</strong>
-        <span class="small muted">Step-by-step checklists</span>
+      <button id="hm-dx" class="home-feature-card">
+        <img class="home-feature-icon" src="assets/tool_diagnova.png" alt="" />
+        <div class="home-feature-meta">
+          <strong>Diagnosis Finder</strong>
+          <span>Diagnova v2.0</span>
+        </div>
       </button>
-      <button id="hm-pts" class="card accent clickable" style="margin:0;text-align:left;">
-        <strong style="font-size:15px;display:block;margin-bottom:2px;">Practice Patients</strong>
-        <span class="small muted">${AppData.patients.length} cases · ${new Set(AppData.patients.map((x) => x.dxId)).size} dx</span>
+      <button id="hm-qb" class="home-feature-card gold">
+        <img class="home-feature-icon" src="assets/tool_qbank.png" alt="" />
+        <div class="home-feature-meta">
+          <strong>QBank</strong>
+          <span id="hm-qb-sub">Premium · Import pack</span>
+        </div>
       </button>
     </div>
 
@@ -460,12 +466,33 @@ async function renderHome(root) {
     </div>`}
 
     <div class="sec-head"><h2>Other tools</h2></div>
-    <hr class="divider" />
-    <button class="tool-row" data-r="dx"><strong>Diagnosis Finder</strong><span>Diagnova v2.0 · probabilities &amp; EIG</span></button>
-    <button class="tool-row" data-r="qbank"><strong>QBank</strong><span id="hm-qb-sub">Premium · Import QBank pack</span></button>
-    <button class="tool-row" data-r="calc"><strong>Calculators</strong><span>15 bedside numbers</span></button>
-    <button class="tool-row" data-r="logbook"><strong>Logbook</strong><span>Cases and procedures</span></button>
-    <button class="tool-row" data-r="duty"><strong>Duty &amp; roster</strong><span>Attendance &amp; calendar</span></button>
+    <div class="tools-list mb-14">
+      <button class="tool-card" data-r="exam">
+        <img class="tool-card-icon" src="assets/tool_exam.png" alt="" />
+        <div class="tool-card-body"><strong>Clinical Examination</strong><span>Step-by-step checklists</span></div>
+        <span class="tool-card-chev" aria-hidden="true">›</span>
+      </button>
+      <button class="tool-card" data-r="patients">
+        <img class="tool-card-icon" src="assets/tool_patients.png" alt="" />
+        <div class="tool-card-body"><strong>Practice Patients</strong><span>${AppData.patients.length} cases · ${new Set(AppData.patients.map((x) => x.dxId)).size} dx</span></div>
+        <span class="tool-card-chev" aria-hidden="true">›</span>
+      </button>
+      <button class="tool-card" data-r="calc">
+        <img class="tool-card-icon" src="assets/tool_calc.png" alt="" />
+        <div class="tool-card-body"><strong>Calculators</strong><span>15 bedside numbers</span></div>
+        <span class="tool-card-chev" aria-hidden="true">›</span>
+      </button>
+      <button class="tool-card" data-r="logbook">
+        <img class="tool-card-icon" src="assets/tool_logbook.png" alt="" />
+        <div class="tool-card-body"><strong>Logbook</strong><span>Cases and procedures</span></div>
+        <span class="tool-card-chev" aria-hidden="true">›</span>
+      </button>
+      <button class="tool-card" data-r="duty">
+        <img class="tool-card-icon" src="assets/tool_duty.png" alt="" />
+        <div class="tool-card-body"><strong>Duty &amp; roster</strong><span>Attendance &amp; calendar</span></div>
+        <span class="tool-card-chev" aria-hidden="true">›</span>
+      </button>
+    </div>
 
     <div class="sec-head"><h2>This week</h2><span>${doneDays} of 5 days goal</span></div>
     <div class="card">
@@ -501,8 +528,8 @@ async function renderHome(root) {
 
   root.querySelector("#hm-avatar").onclick = () => navigate("data", "");
   root.querySelector("#hm-hx").onclick = () => navigate("history", "");
-  root.querySelector("#hm-exam").onclick = () => navigate("exam", "");
-  root.querySelector("#hm-pts").onclick = () => navigate("patients", "");
+  root.querySelector("#hm-dx").onclick = () => navigate("dx", "");
+  root.querySelector("#hm-qb").onclick = () => navigate("qbank", "");
   root.querySelector("#hm-apk-help")?.addEventListener("click", () => openInstallGuide(isIOSDevice() ? "ios" : "android"));
   root.querySelectorAll("[data-r]").forEach((b) => {
     b.onclick = () => navigate(b.dataset.r, "");
@@ -521,7 +548,7 @@ async function renderHome(root) {
   QBankStore.getActivePack().then(async (pack) => {
     if (!pack || route !== "home") return;
     const sub = root.querySelector("#hm-qb-sub");
-    if (sub) sub.textContent = `${pack.name} · ${fmt(pack.totalQuestions + pack.totalPyqs)} Qs`;
+    if (sub) sub.textContent = `${fmt(pack.totalQuestions + pack.totalPyqs)} Qs · ${pack.name}`;
     const slot = root.querySelector("#hm-qotd");
     if (!slot) return;
     const epochDay = Math.floor(Date.now() / 86400000);
@@ -533,11 +560,12 @@ async function renderHome(root) {
       const picked = ansObj[String(qotd.entry.idx)];
       const LETTERS = ["A", "B", "C", "D", "E", "F"];
       slot.innerHTML = `
-        <div class="card accent mb-10">
-          <div class="row mb-6" style="align-items:center;">
-            <span class="tiny" style="color:var(--tint);font-weight:800;letter-spacing:0.06em;flex:1;">QUESTION OF THE DAY</span>
-            <span class="tiny muted">${esc(qotd.subjectName)}</span>
-          </div>
+        <div class="qbank-theme">
+          <div class="card accent mb-10">
+            <div class="row mb-6" style="align-items:center;">
+              <span class="tiny" style="color:var(--gold);font-weight:800;letter-spacing:0.06em;flex:1;">QUESTION OF THE DAY</span>
+              <span class="tiny muted">${esc(qotd.subjectName)}</span>
+            </div>
           <p style="font-size:14.5px;font-weight:700;margin:0 0 8px;line-height:1.45;">${esc(qotd.entry.q)}</p>
           ${qotd.entry.o.map((opt, i) => {
             const isRight = picked !== undefined && i === Number(qotd.entry.a);
@@ -545,6 +573,7 @@ async function renderHome(root) {
             return `<button class="card clickable mb-6 ${isRight ? "good" : isWrong ? "bad" : ""}" style="width:100%;text-align:left;padding:9px 11px;font-size:13.5px;" data-qo="${i}" ${picked !== undefined ? "disabled" : ""}><strong>${LETTERS[i] || i + 1}.</strong> ${esc(opt)}${isRight ? " ✓" : isWrong ? " ✕" : ""}</button>`;
           }).join("")}
           ${picked !== undefined ? `<p class="tiny muted" style="margin:6px 0 0;">${picked === Number(qotd.entry.a) ? "Correct! Daily question completed." : `Answer: ${LETTERS[qotd.entry.a] || qotd.entry.a + 1} (saved to Wrong bank)`}</p>` : ""}
+          </div>
         </div>
       `;
       slot.querySelectorAll("[data-qo]").forEach((b) => {
@@ -687,6 +716,7 @@ function render(scrollTop = false) {
   const isWelcome = (!isSetupReady() && route !== "data") || route === "welcome";
   renderChrome(isWelcome);
   const root = document.getElementById("main-content");
+  root.classList.toggle("qbank-theme", !isWelcome && route === "qbank");
 
   if (isWelcome) {
     renderWelcome(root);

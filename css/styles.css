@@ -12,6 +12,12 @@
   --btn: #2459e0;
   --btn-hover: #1d49bd;
   --tint: #1f2fa8;
+  --gold: #a96d00;
+  --gold-btn: #d99b16;
+  --gold-btn-hover: #c4890d;
+  --gold-btn-ink: #1f1400;
+  --gold-soft: #fff9ea;
+  --gold-line: #e5be5c;
   --warn: #b45309;
   --radius-lg: 18px;
   --radius-md: 12px;
@@ -37,6 +43,12 @@ body.dark {
   --btn: #2459e0;
   --btn-hover: #3568eb;
   --tint: #a9c4ff;
+  --gold: #f5c451;
+  --gold-btn: #e5a922;
+  --gold-btn-hover: #f2bc3f;
+  --gold-btn-ink: #1c1200;
+  --gold-soft: #221a08;
+  --gold-line: #8f6a19;
   --warn: #f59e0b;
   --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.35);
   --shadow-md: 0 10px 30px rgba(0, 0, 0, 0.55);
@@ -904,3 +916,119 @@ body.dark .profile-hero {
   width: 24px; height: 24px; border-radius: 99px; background: var(--btn); color: #fff;
   font-size: 12px; font-weight: 800; display: flex; align-items: center; justify-content: center; flex-shrink: 0;
 }
+
+/* ---------- Golden Theme for QBank ---------- */
+.qbank-theme {
+  --accent: var(--gold-btn);
+  --btn: var(--gold-btn);
+  --btn-hover: var(--gold-btn-hover);
+  --tint: var(--gold);
+}
+.qbank-theme .btn-primary {
+  background: var(--gold-btn);
+  color: var(--gold-btn-ink) !important;
+  border-color: var(--gold-btn);
+}
+.qbank-theme .btn-primary:hover { background: var(--gold-btn-hover); }
+.qbank-theme .badge.solid {
+  background: var(--gold-btn);
+  color: var(--gold-btn-ink);
+}
+.qbank-theme .badge {
+  color: var(--gold);
+  border-color: var(--gold-line);
+  background: var(--gold-soft);
+}
+.qbank-theme .card.accent {
+  border-color: var(--gold-line);
+  background: var(--gold-soft);
+}
+.qbank-theme .chip.active {
+  background: var(--gold-btn);
+  color: var(--gold-btn-ink);
+  border-color: var(--gold-btn);
+}
+.qbank-theme .progress-fill { background: var(--gold-btn); }
+
+.nav-tab.gold-tab.active { color: var(--gold); }
+.nav-tab.gold-tab.active .tab-bar { background: var(--gold-btn); }
+
+/* ---------- Home Feature Cards & Rich Other Tools Cards ---------- */
+.home-feature-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 0;
+  padding: 14px;
+  text-align: left;
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  background: var(--soft);
+  cursor: pointer;
+  transition: transform 0.12s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.home-feature-card:hover {
+  transform: translateY(-1px);
+  border-color: var(--accent);
+  box-shadow: var(--shadow-sm);
+}
+.home-feature-card.gold {
+  background: var(--gold-soft);
+  border-color: var(--gold-line);
+}
+.home-feature-card.gold:hover { border-color: var(--gold-btn); }
+.home-feature-card.gold strong { color: var(--gold); }
+.home-feature-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  object-fit: cover;
+  display: block;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.16);
+}
+.home-feature-meta { display: flex; flex-direction: column; gap: 2px; }
+.home-feature-meta strong { font-size: 15.5px; font-weight: 800; color: var(--ink); letter-spacing: -0.01em; }
+.home-feature-meta span { font-size: 12.5px; color: var(--muted); }
+
+.tools-list {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+.tool-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 11px 13px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: var(--soft);
+  color: var(--ink);
+  cursor: pointer;
+  text-align: left;
+  transition: transform 0.12s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.tool-card:hover {
+  transform: translateY(-1px);
+  border-color: var(--accent);
+  box-shadow: var(--shadow-sm);
+}
+.tool-card.gold {
+  background: var(--gold-soft);
+  border-color: var(--gold-line);
+}
+.tool-card-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 11px;
+  object-fit: cover;
+  flex-shrink: 0;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.14);
+}
+.tool-card-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.tool-card-body strong { font-size: 15px; font-weight: 700; color: var(--ink); }
+.tool-card-body span { font-size: 12.5px; color: var(--muted); }
+.tool-card-chev { color: var(--muted); font-size: 20px; font-weight: 600; line-height: 1; flex-shrink: 0; }
+
