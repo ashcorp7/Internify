@@ -1,6 +1,8 @@
-// Full port of HistoryController.kt — EN/HI/MR guided history wizard, smart filtering & Engine assessment
+// Full port of HistoryController.kt — EN/HI/MR guided history wizard, smart filtering & ML-backed diagnostic correlation
 import { Store, Formats } from "./store.js";
 import { Engine } from "./engine.js";
+import { MLEngine } from "./ml_engine.js";
+import { renderDxCardsHtml } from "./dx.js";
 import { AppData } from "./data.js";
 
 const COMMON_IDS = ["fever", "cough", "abdominal-pain", "chest-pain", "headache", "vomiting", "breathlessness", "diarrhoea"];
@@ -470,68 +472,62 @@ function renderAssessment(body, s, db, dict, lang, save, rerender) {
   });
 
   const answers = { ...derived, ...fromHist, ...tapped };
-  const asks = Engine.findingsFor(kb, ids, age, sex);
-  if (!asks.length) {
+  const model = AppData.dxModel;
+  const useMl = (s.dxMode || "ml") === "ml" && MLEngine.isReady(model);
+  const rankedQs = useMl
+    ? MLEngine.findingsFor(kb, model, ids, age, sex, answers)
+    : Engine.findingsFor(kb, ids, age, sex).map((key) => ({ key, eig: 0, urgentTouch: false, asked: key in answers }));
+  if (!rankedQs.length) {
     body.innerHTML = `<p class="muted">There is no diagnosis data for these complaints yet.</p>`;
     return;
   }
+  const topHighYield = new Set(useMl ? rankedQs.filter((q) => !q.asked && q.eig > 0.002).slice(0, 3).map((q) => q.key) : []);
 
   let html = "";
   if (conflicts.size) {
     const names = [...conflicts].map((k) => findings[k]?.phrase || k).join(", ");
     html += `<p class="small mb-6" style="color:var(--warn);">Note: conflicting history answers for ${esc(names)} (counted as Yes — tap below to override).</p>`;
   }
-  html += `<p class="small muted mb-10">Tap only what you have asked. Unanswered items count neither way.</p>`;
+  html += `<p class="small muted mb-10">Tap only what you have asked. Unanswered items count neither way.${useMl ? " Questions are ranked live by <strong>Information Gain</strong>." : ""}</p>`;
 
-  const shown = s.more ? asks : asks.slice(0, 16);
-  shown.forEach((f) => {
+  const shown = s.more ? rankedQs : rankedQs.slice(0, 16);
+  shown.forEach((item) => {
+    const f = item.key;
     const manual = f in tapped ? tapped[f] : null;
     const histVal = f in fromHist ? fromHist[f] : null;
     const durVal = f in derived ? derived[f] : null;
     const eff = manual ?? histVal ?? durVal;
     const askText = trOr(dict, lang, findings[f]?.ask || f);
     const tag = manual !== null ? "" : histVal === true ? "Yes (history)" : histVal === false ? "No (history)" : durVal === true ? "Yes (duration)" : "";
+    const isHigh = topHighYield.has(f);
     html += `
       <div class="row" style="padding:8px 0;border-bottom:1px solid var(--line);">
         <div class="flex-1">
           <div style="font-size:14px;">${esc(askText)}</div>
-          ${tag ? `<div class="tiny" style="color:var(--tint);">${tag}</div>` : ""}
+          <div class="row-wrap" style="gap:4px;margin-top:2px;">
+            ${tag ? `<span class="tiny" style="color:var(--tint);">${tag}</span>` : ""}
+            ${isHigh ? `<span class="badge good" style="font-size:10px;padding:1px 7px;">High yield</span>` : ""}
+            ${item.urgentTouch ? `<span class="badge bad" style="font-size:10px;padding:1px 7px;">Rule-out</span>` : ""}
+          </div>
         </div>
         <button class="btn btn-sm ${eff === true ? "btn-primary" : "btn-outline"}" data-f="${esc(f)}" data-v="1">Yes</button>
         <button class="btn btn-sm ${eff === false ? "btn-primary" : "btn-outline"}" data-f="${esc(f)}" data-v="0">No</button>
       </div>`;
   });
-  if (asks.length > 16) {
-    html += `<button id="dx-more" class="btn btn-outline btn-full mt-10 mb-10">${s.more ? "Show fewer questions" : `Show all ${asks.length} questions`}</button>`;
+  if (rankedQs.length > 16) {
+    html += `<button id="dx-more" class="btn btn-outline btn-full mt-10 mb-10">${s.more ? "Show fewer questions" : `Show all ${rankedQs.length} questions`}</button>`;
   }
   html += `
     <label class="field-label mt-10">Your provisional diagnosis</label>
     <input id="dx-guess" class="input mb-10" placeholder="Type your guess first" value="${esc(s.guess || "")}" />
-    <button id="dx-cmp" class="btn btn-primary btn-full mb-10">Compare with suggestions</button>
+    <button id="dx-cmp" class="btn btn-primary btn-full mb-10">${useMl ? "Run ML correlation" : "Compare with suggestions"}</button>
   `;
 
   if (s.show) {
-    const a = Engine.assess(kb, ids, answers, age, sex);
-    const words = (xs) => xs.map((k) => findings[k]?.phrase || k).join(", ");
-    const dxCard = (r, tag) => `
-      <div class="card accent">
-        <div class="tiny muted">${esc(tag + (r.urgent ? ", urgent" : ""))}</div>
-        <div style="font-size:18px;font-weight:800;margin:2px 0;">${esc(r.name)}</div>
-        <div class="small" style="color:var(--tint);font-weight:700;margin-bottom:4px;">${esc(r.fit)}</div>
-        ${r.positives.length ? `<div class="small">For: ${esc(words(r.positives))}</div>` : ""}
-        ${r.missing.length ? `<div class="small">Absent: ${esc(words(r.missing))}</div>` : ""}
-        ${r.contrary.length ? `<div class="small" style="color:var(--bad);">Against: ${esc(words(r.contrary))}</div>` : ""}
-      </div>`;
-    html += a.probable ? dxCard(a.probable, "Probable diagnosis") : `<p class="mb-6"><strong>Not enough to suggest a probable diagnosis. Ask more of the questions above.</strong></p>`;
-    a.others.forEach((r) => { html += dxCard(r, "Differential"); });
-    if (a.ruleOut.length) {
-      html += `<div class="card bad"><div class="tiny" style="color:var(--bad);font-weight:700;margin-bottom:4px;">Also rule out, urgent</div>` +
-        a.ruleOut.map((r) => `<div class="small" style="margin-bottom:3px;">${esc(r.name)}${r.toAsk.length ? `: ask about ${esc(words(r.toAsk))}` : ""}</div>`).join("") + `</div>`;
-    }
-    if (a.uncovered.length) {
-      html += `<p class="tiny muted">No diagnosis data yet for: ${esc(a.uncovered.join(", "))}</p>`;
-    }
-    html += `<p class="tiny muted">A study aid that ranks textbook fit. It does not diagnose. Confirm with examination, investigations and your teacher.</p>`;
+    const a = useMl
+      ? MLEngine.assess(kb, model, ids, answers, age, sex)
+      : { ...Engine.assess(kb, ids, answers, age, sex), mode: "rule" };
+    html += renderDxCardsHtml(a, findings, MLEngine.info(model), useMl ? "ml" : "rule");
   }
 
   body.innerHTML = html;
@@ -548,6 +544,10 @@ function renderAssessment(body, s, db, dict, lang, save, rerender) {
   body.querySelector("#dx-more")?.addEventListener("click", () => { s.more = !s.more; save(); rerender(false); });
   body.querySelector("#dx-guess").oninput = (e) => { s.guess = e.target.value; save(); };
   body.querySelector("#dx-cmp").onclick = () => { s.show = true; save(); rerender(false); };
+  body.querySelector("#dx-mode-toggle")?.addEventListener("click", () => {
+    s.dxMode = useMl ? "rule" : "ml";
+    save(); rerender(false);
+  });
 }
 
 function renderSummary(body, s, list, db, save, rerender, ctx) {

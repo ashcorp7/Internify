@@ -231,18 +231,21 @@ export const YEARS = {
 
 export const AppData = {
   historyDb: null,
+  dxModel: null,
   patients: [],
   depts: [],
   settings: ["OPD", "Ward", "Casualty"],
   allTags: [],
 
   async init() {
-    const [hRes, pRes] = await Promise.all([
+    const [hRes, pRes, mRes] = await Promise.all([
       fetch("data/history.json").then((r) => r.json()),
-      fetch("data/patients.json").then((r) => r.json())
+      fetch("data/patients.json").then((r) => r.json()),
+      fetch("data/dx_model.json").then((r) => (r.ok ? r.json() : null)).catch(() => null)
     ]);
     this.historyDb = hRes;
     this.patients = pRes.patients || [];
+    this.dxModel = mRes;
 
     const deptOrder = [
       "Medicine", "Respiratory", "Infectious", "GI", "Surgery",

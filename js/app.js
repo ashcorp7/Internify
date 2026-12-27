@@ -5,6 +5,7 @@ import { Icons } from "./icons.js";
 import { playSplash } from "./splash.js";
 import { mountStudyLamp } from "./lamp.js";
 import { renderHistory } from "./history.js";
+import { renderDxCorrelator } from "./dx.js";
 import { renderPatients } from "./patients.js";
 import { renderQBank } from "./qbank.js";
 import { renderExams, renderCalcs, renderLogbook, renderDuty, pauseExamTimer } from "./tools.js";
@@ -14,7 +15,7 @@ const APK_PATH = "downloads/Internify.apk";
 const APK_VERSION = "v1.6";
 const APK_SIZE = "9.5 MB";
 const APK_SHA256 = "7a95333b29f45dd7448b9995c272dde8569fec0c59706bd320ffd66d0676727e";
-const STUDY_ROUTES = new Set(["history", "exam", "patients"]);
+const STUDY_ROUTES = new Set(["history", "dx", "exam", "patients"]);
 
 const esc = Formats.esc;
 const fmt = Formats.fmtNum;
@@ -218,7 +219,7 @@ function renderChrome(isWelcome) {
     ["calc", "Calc", Icons.calc],
     ["logbook", "Diary", Icons.book]
   ];
-  const activeTab = ["data", "exam"].includes(route) ? "home" : route === "duty" ? "logbook" : route;
+  const activeTab = ["data", "exam"].includes(route) ? "home" : route === "duty" ? "logbook" : route === "dx" ? "history" : route;
   bottom.innerHTML = `<div class="bottom-nav-inner">${tabs.map(([id, title, ic]) => `
     <button class="nav-tab ${activeTab === id ? "active" : ""}" data-nav="${id}">
       <span class="tab-bar"></span>
@@ -234,6 +235,7 @@ function openMenu() {
   const items = [
     ["Home", () => navigate("home")],
     ["History (EN/HI/MR)", () => navigate("history")],
+    ["ML Diagnosis Correlator", () => navigate("dx")],
     ["QBank (Premium — coming soon)", () => navigate("qbank")],
     ["Virtual patients (100 cases)", () => navigate("patients")],
     ["Clinical examination", () => navigate("exam")],
@@ -373,6 +375,7 @@ async function renderHome(root) {
 
     <div class="sec-head"><h2>Other tools</h2></div>
     <hr class="divider" />
+    <button class="tool-row" data-r="dx"><strong>ML Diagnosis Correlator</strong><span>DxML v1.0 · probabilities &amp; EIG</span></button>
     <button class="tool-row" data-r="qbank"><strong>QBank</strong><span>Coming soon in Premium</span></button>
     <button class="tool-row" data-r="calc"><strong>Calculators</strong><span>15 bedside numbers</span></button>
     <button class="tool-row" data-r="logbook"><strong>Logbook</strong><span>Cases and procedures</span></button>
@@ -546,6 +549,7 @@ function render(scrollTop = false) {
     switch (route) {
       case "home": renderHome(root); break;
       case "history": renderHistory(root, ctx); break;
+      case "dx": renderDxCorrelator(root, subId, ctx); break;
       case "patients": renderPatients(root, subId, ctx); break;
       case "qbank": renderQBank(root, subId, ctx); break;
       case "exam": renderExams(root, subId, ctx); break;
