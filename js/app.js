@@ -13,9 +13,9 @@ import { renderExams, renderCalcs, renderLogbook, renderDuty, pauseExamTimer } f
 
 const GOAL_MINS = 15;
 const APK_PATH = "downloads/Internify.apk";
-const APK_VERSION = "v1.14";
+const APK_VERSION = "v1.15";
 const APK_SIZE = "1.7 MB";
-const APK_SHA256 = "6e1c4d472aebb963b6dc5744a7f6a456bd9319603977fd4a6ecece502ff7abc9";
+const APK_SHA256 = "19177d8f487cce2349c018684aeeb355297f7427488e7dc3377ac7aa8368ad6c";
 const STUDY_ROUTES = new Set(["history", "dx", "exam", "patients", "qbank"]);
 
 const esc = Formats.esc;

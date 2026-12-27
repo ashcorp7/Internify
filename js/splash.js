@@ -1,13 +1,19 @@
-// Full-screen animated splash screen matching SplashOverlay.kt
+// Full-screen animated splash screen featuring the real Internify logo (matching SplashOverlay.kt)
 const seg = (t, a, b) => Math.max(0, Math.min(1, (t - a) / (b - a)));
-const decel = (t, p = 1.4) => 1 - Math.pow(1 - t, p);
+const decel = (t, p = 1.6) => 1 - Math.pow(1 - t, p);
+const overshoot = (t, s = 1.35) => {
+  const x = t - 1;
+  return 1 + x * x * ((s + 1) * x + s);
+};
 
-function drawPartialLine(ctx, x1, y1, x2, y2, p) {
-  if (p <= 0) return;
+function roundRectPath(ctx, x, y, w, h, r) {
   ctx.beginPath();
-  ctx.moveTo(x1, y1);
-  ctx.lineTo(x1 + (x2 - x1) * p, y1 + (y2 - y1) * p);
-  ctx.stroke();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
 }
 
 function drawPolyline(ctx, pts, p) {
@@ -35,6 +41,9 @@ function drawPolyline(ctx, pts, p) {
   ctx.stroke();
 }
 
+const logoImg = new Image();
+logoImg.src = "assets/icon.png";
+
 export function playSplash(onDone) {
   const overlay = document.getElementById("splash-overlay");
   const canvas = document.getElementById("splash-canvas");
@@ -55,8 +64,8 @@ export function playSplash(onDone) {
   const start = performance.now();
   const duration = 1450;
 
-  const t1 = setTimeout(() => tagline.classList.add("show"), 460);
-  const t2 = setTimeout(() => footer.classList.add("show"), 620);
+  const t1 = setTimeout(() => tagline.classList.add("show"), 420);
+  const t2 = setTimeout(() => footer.classList.add("show"), 580);
   const t3 = setTimeout(() => dismiss(), 2000);
 
   function dismiss() {
@@ -77,120 +86,116 @@ export function playSplash(onDone) {
   function drawFrame(now) {
     const progress = Math.min(1, (now - start) / duration);
     ctx.clearRect(0, 0, W, H);
-    const strokeW = Math.min(W, H) * 0.115;
-    const cx = W * 0.45;
-    const topY = H * 0.14;
-    const botY = H * 0.68;
-    const halfSpan = W * 0.20;
 
-    // Halo glow
-    const haloA = seg(progress, 0.1, 0.55) * 0.18;
+    const cx = W * 0.5;
+    const cy = H * 0.43;
+    const baseSize = Math.min(W, H) * 0.56;
+
+    // Soft radial halo behind logo
+    const haloA = decel(seg(progress, 0.05, 0.48)) * 0.30;
     if (haloA > 0) {
-      const rg = ctx.createRadialGradient(cx + W * 0.04, (topY + botY) * 0.5, 4, cx + W * 0.04, (topY + botY) * 0.5, W * 0.46);
-      rg.addColorStop(0, `rgba(190,236,255,${haloA})`);
-      rg.addColorStop(1, "rgba(190,236,255,0)");
+      const rg = ctx.createRadialGradient(cx, cy, baseSize * 0.15, cx, cy, baseSize * 0.98);
+      rg.addColorStop(0, `rgba(140,226,255,${haloA})`);
+      rg.addColorStop(1, "rgba(140,226,255,0)");
       ctx.fillStyle = rg;
       ctx.beginPath();
-      ctx.arc(cx + W * 0.04, (topY + botY) * 0.5, W * 0.46, 0, Math.PI * 2);
+      ctx.arc(cx, cy, baseSize * 0.98, 0, Math.PI * 2);
       ctx.fill();
     }
 
-    ctx.lineCap = "round";
-    ctx.lineJoin = "round";
-
-    // Left glossy arm
-    const pL = decel(seg(progress, 0, 0.36), 1.5);
-    if (pL > 0) {
-      const lg = ctx.createLinearGradient(cx - halfSpan, botY, cx, topY);
-      lg.addColorStop(0, "rgba(255,255,255,0.68)");
-      lg.addColorStop(1, "rgba(255,255,255,1)");
-      ctx.strokeStyle = lg;
-      ctx.lineWidth = strokeW;
-      drawPartialLine(ctx, cx - halfSpan, botY, cx, topY, pL);
+    // Expanding subtle pulse ring
+    const pRing = seg(progress, 0.16, 0.78);
+    if (pRing > 0 && pRing < 1) {
+      const rr = baseSize * (0.50 + 0.36 * decel(pRing, 1.5));
+      const ra = (1 - pRing) * 0.48;
+      ctx.strokeStyle = `rgba(210,242,255,${ra})`;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(cx, cy, rr, 0, Math.PI * 2);
+      ctx.stroke();
     }
 
-    // Right arm
-    const pR = decel(seg(progress, 0.10, 0.46), 1.4);
-    if (pR > 0) {
-      const lg = ctx.createLinearGradient(cx, topY, cx + halfSpan, botY);
-      lg.addColorStop(0, "rgba(255,255,255,1)");
-      lg.addColorStop(1, "rgba(230,246,255,0.92)");
-      ctx.strokeStyle = lg;
-      ctx.lineWidth = strokeW;
-      drawPartialLine(ctx, cx, topY, cx + halfSpan, botY, pR);
-    }
+    // Real Internify logo spring-in + rounded mask + shadow + glass border + shimmer glint
+    const pLogo = seg(progress, 0.0, 0.42);
+    const scale = 0.72 + 0.28 * overshoot(pLogo, 1.3);
+    const alpha = Math.min(1, seg(progress, 0.0, 0.24) * 1.15);
+    if (alpha > 0) {
+      const sz = baseSize * scale;
+      const x = cx - sz * 0.5;
+      const y = cy - sz * 0.5;
+      const rad = sz * 0.24;
 
-    // Vertical "I" bar
-    const pB = decel(seg(progress, 0.22, 0.58), 1.4);
-    if (pB > 0) {
-      const bx = cx + halfSpan + W * 0.12;
-      const lg = ctx.createLinearGradient(bx, topY, bx, botY);
-      lg.addColorStop(0, "rgba(255,255,255,1)");
-      lg.addColorStop(1, "rgba(224,244,255,0.75)");
-      ctx.strokeStyle = lg;
-      ctx.lineWidth = strokeW * 0.92;
-      drawPartialLine(ctx, bx, topY + H * 0.04, bx, botY, pB);
-    }
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      // Drop shadow
+      ctx.shadowColor = "rgba(4,16,44,0.48)";
+      ctx.shadowBlur = 28;
+      ctx.shadowOffsetY = 12;
+      ctx.fillStyle = "#1F2FA8";
+      roundRectPath(ctx, x, y, sz, sz, rad);
+      ctx.fill();
+      ctx.restore();
 
-    // Stethoscope loop + chest piece
-    const pLoop = decel(seg(progress, 0.34, 0.68), 1.2);
-    if (pLoop > 0) {
-      const lx = cx + halfSpan;
-      const pts = [];
-      for (let i = 0; i <= 16; i++) {
-        const u = i / 16;
-        const x = Math.pow(1 - u, 3) * lx + 3 * Math.pow(1 - u, 2) * u * (lx + W * 0.01) + 3 * (1 - u) * u * u * (lx + W * 0.11) + u * u * u * (lx + W * 0.11);
-        const y = Math.pow(1 - u, 3) * botY + 3 * Math.pow(1 - u, 2) * u * (botY + H * 0.16) + 3 * (1 - u) * u * u * (botY + H * 0.16) + u * u * u * (botY - H * 0.02);
-        pts.push([x, y]);
+      // Clipped logo image + shimmer sweep
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      roundRectPath(ctx, x, y, sz, sz, rad);
+      ctx.clip();
+      if (logoImg.complete && logoImg.naturalWidth > 0) {
+        ctx.drawImage(logoImg, x, y, sz, sz);
+      } else {
+        const bg = ctx.createLinearGradient(x, y, x + sz, y + sz);
+        bg.addColorStop(0, "#4B7CFE");
+        bg.addColorStop(1, "#1F2FA8");
+        ctx.fillStyle = bg;
+        ctx.fillRect(x, y, sz, sz);
       }
-      ctx.strokeStyle = "rgba(255,255,255,0.92)";
-      ctx.lineWidth = strokeW * 0.26;
-      drawPolyline(ctx, pts, pLoop);
+
+      // Diagonal light shimmer glint across the logo
+      const pG = seg(progress, 0.38, 0.86);
+      if (pG > 0.01 && pG < 0.99) {
+        const gx = x - sz * 0.5 + sz * 2.0 * pG;
+        const gl = ctx.createLinearGradient(gx - sz * 0.28, y, gx + sz * 0.28, y + sz);
+        gl.addColorStop(0, "rgba(255,255,255,0)");
+        gl.addColorStop(0.5, "rgba(255,255,255,0.42)");
+        gl.addColorStop(1, "rgba(255,255,255,0)");
+        ctx.fillStyle = gl;
+        ctx.fillRect(x, y, sz, sz);
+      }
+      ctx.restore();
+
+      // Subtle glossy edge stroke
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.strokeStyle = "rgba(255,255,255,0.34)";
+      ctx.lineWidth = 2;
+      roundRectPath(ctx, x + 1, y + 1, sz - 2, sz - 2, rad - 1);
+      ctx.stroke();
+      ctx.restore();
     }
 
-    const pDot = seg(progress, 0.50, 0.78);
-    if (pDot > 0) {
-      const dx = cx + halfSpan + W * 0.11;
-      const dy = botY - H * 0.03;
-      const r = Math.max(3, strokeW * 0.52 * decel(pDot, 2));
-      ctx.strokeStyle = `rgba(255,255,255,${pDot})`;
-      ctx.lineWidth = strokeW * 0.20;
-      ctx.beginPath(); ctx.arc(dx, dy, r, 0, Math.PI * 2); ctx.stroke();
-      ctx.fillStyle = `rgba(255,255,255,${pDot})`;
-      ctx.beginPath(); ctx.arc(dx, dy, r * 0.38, 0, Math.PI * 2); ctx.fill();
-    }
-
-    // ECG pulse sweep
-    const pEcg = decel(seg(progress, 0.36, 0.90), 1.1);
+    // Crisp ECG pulse sweep underneath the logo
+    const pEcg = decel(seg(progress, 0.28, 0.88), 1.15);
     if (pEcg > 0) {
-      const ey = H * 0.89;
-      const x0 = W * 0.14;
-      const span = W * 0.72;
-      ctx.strokeStyle = "rgba(255,255,255,0.8)";
-      ctx.lineWidth = strokeW * 0.16;
+      const ey = H * 0.87;
+      const x0 = W * 0.16;
+      const span = W * 0.68;
+      ctx.save();
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      ctx.strokeStyle = "rgba(220,245,255,0.88)";
+      ctx.lineWidth = 3.2;
       drawPolyline(ctx, [
         [x0, ey],
         [x0 + span * 0.28, ey],
-        [x0 + span * 0.34, ey - H * 0.05],
-        [x0 + span * 0.40, ey + H * 0.03],
-        [x0 + span * 0.45, ey - H * 0.12],
-        [x0 + span * 0.51, ey + H * 0.08],
+        [x0 + span * 0.34, ey - H * 0.045],
+        [x0 + span * 0.40, ey + H * 0.025],
+        [x0 + span * 0.45, ey - H * 0.10],
+        [x0 + span * 0.51, ey + H * 0.07],
         [x0 + span * 0.56, ey],
         [x0 + span, ey]
       ], pEcg);
-    }
-
-    // Shimmer glint
-    const pG = seg(progress, 0.58, 0.98);
-    if (pG > 0.01 && pG < 0.99) {
-      const gx = -W * 0.3 + W * 1.6 * pG;
-      const gl = ctx.createLinearGradient(gx - W * 0.18, 0, gx + W * 0.18, H * 0.75);
-      gl.addColorStop(0, "rgba(255,255,255,0)");
-      gl.addColorStop(0.5, "rgba(255,255,255,0.48)");
-      gl.addColorStop(1, "rgba(255,255,255,0)");
-      ctx.strokeStyle = gl;
-      ctx.lineWidth = strokeW * 0.5;
-      drawPartialLine(ctx, gx - W * 0.08, H * 0.05, gx + W * 0.08, H * 0.72, 1);
+      ctx.restore();
     }
 
     if (progress < 1 && !dismissed) rafId = requestAnimationFrame(drawFrame);

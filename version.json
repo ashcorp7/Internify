@@ -1,9 +1,9 @@
 {
-  "versionCode": 15,
-  "versionName": "1.14",
+  "versionCode": 16,
+  "versionName": "1.15",
   "apkUrl": "https://ashcorp7.github.io/Internify/downloads/Internify.apk",
   "size": "1.7 MB",
-  "sha256": "6e1c4d472aebb963b6dc5744a7f6a456bd9319603977fd4a6ecece502ff7abc9",
-  "releaseNotes": "Redesigned Home cards (Diagnosis Finder & golden QBank), golden QBank theme throughout, and custom generated icons for every tool in Other tools.",
+  "sha256": "19177d8f487cce2349c018684aeeb355297f7427488e7dc3377ac7aa8368ad6c",
+  "releaseNotes": "Updated splash screen animation featuring the real Internify logo (removed old AI monogram), with spring-in glow, pulse ring, shimmer glint, and ECG sweep.",
   "updatedAt": "2026-12-27"
 }
