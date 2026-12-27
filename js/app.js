@@ -7,15 +7,16 @@ import { mountStudyLamp } from "./lamp.js";
 import { renderHistory } from "./history.js";
 import { renderDxCorrelator } from "./dx.js";
 import { renderPatients } from "./patients.js";
-import { renderQBank } from "./qbank.js";
+import { renderQBank, recordQBankAnswer } from "./qbank.js";
+import { QBankStore } from "./qbank_store.js";
 import { renderExams, renderCalcs, renderLogbook, renderDuty, pauseExamTimer } from "./tools.js";
 
 const GOAL_MINS = 15;
 const APK_PATH = "downloads/Internify.apk";
-const APK_VERSION = "v1.10";
-const APK_SIZE = "9.6 MB";
-const APK_SHA256 = "50147866bae2047f3123e65f6db27c13f7d9801c03b082586a5fa7bdf8c1a69f";
-const STUDY_ROUTES = new Set(["history", "dx", "exam", "patients"]);
+const APK_VERSION = "v1.11";
+const APK_SIZE = "1.5 MB";
+const APK_SHA256 = "497816dd7e7f49c750cd7a33bec27639c0516012566e74aa228fabfd16f0717c";
+const STUDY_ROUTES = new Set(["history", "dx", "exam", "patients", "qbank"]);
 
 const esc = Formats.esc;
 const fmt = Formats.fmtNum;
@@ -365,6 +366,8 @@ async function renderHome(root) {
       </button>
     </div>
 
+    <div id="hm-qotd"></div>
+
     <div class="apk-banner">
       <div>
         <h3>Get the Android App</h3>
@@ -379,7 +382,7 @@ async function renderHome(root) {
     <div class="sec-head"><h2>Other tools</h2></div>
     <hr class="divider" />
     <button class="tool-row" data-r="dx"><strong>ML Diagnosis Correlator</strong><span>DxML v2.0 · probabilities &amp; EIG</span></button>
-    <button class="tool-row" data-r="qbank"><strong>QBank</strong><span>Coming soon in Premium</span></button>
+    <button class="tool-row" data-r="qbank"><strong>QBank</strong><span id="hm-qb-sub">Premium · Import QBank pack</span></button>
     <button class="tool-row" data-r="calc"><strong>Calculators</strong><span>15 bedside numbers</span></button>
     <button class="tool-row" data-r="logbook"><strong>Logbook</strong><span>Cases and procedures</span></button>
     <button class="tool-row" data-r="duty"><strong>Duty &amp; roster</strong><span>Attendance &amp; calendar</span></button>
@@ -422,6 +425,47 @@ async function renderHome(root) {
     if (navigator.share) navigator.share({ title: "Internify", text }).catch(() => {});
     else copyText(text);
   };
+
+  QBankStore.getActivePack().then(async (pack) => {
+    if (!pack || route !== "home") return;
+    const sub = root.querySelector("#hm-qb-sub");
+    if (sub) sub.textContent = `${pack.name} · ${fmt(pack.totalQuestions + pack.totalPyqs)} Qs`;
+    const slot = root.querySelector("#hm-qotd");
+    if (!slot) return;
+    const epochDay = Math.floor(Date.now() / 86400000);
+    const qotd = await QBankStore.pickQotd(pack, epochDay);
+    if (!qotd || route !== "home") return;
+    const ak = `qb_${pack.id}_ans_${qotd.kind === "pyq" ? "pq" : "qb"}_${qotd.slug}`;
+    const ansObj = Store.getObj(ak);
+    const draw = () => {
+      const picked = ansObj[String(qotd.entry.idx)];
+      const LETTERS = ["A", "B", "C", "D", "E", "F"];
+      slot.innerHTML = `
+        <div class="card accent mb-10">
+          <div class="row mb-6" style="align-items:center;">
+            <span class="tiny" style="color:var(--tint);font-weight:800;letter-spacing:0.06em;flex:1;">QUESTION OF THE DAY</span>
+            <span class="tiny muted">${esc(qotd.subjectName)}</span>
+          </div>
+          <p style="font-size:14.5px;font-weight:700;margin:0 0 8px;line-height:1.45;">${esc(qotd.entry.q)}</p>
+          ${qotd.entry.o.map((opt, i) => {
+            const isRight = picked !== undefined && i === Number(qotd.entry.a);
+            const isWrong = picked !== undefined && i === picked && i !== Number(qotd.entry.a);
+            return `<button class="card clickable mb-6 ${isRight ? "good" : isWrong ? "bad" : ""}" style="width:100%;text-align:left;padding:9px 11px;font-size:13.5px;" data-qo="${i}" ${picked !== undefined ? "disabled" : ""}><strong>${LETTERS[i] || i + 1}.</strong> ${esc(opt)}${isRight ? " ✓" : isWrong ? " ✕" : ""}</button>`;
+          }).join("")}
+          ${picked !== undefined ? `<p class="tiny muted" style="margin:6px 0 0;">${picked === Number(qotd.entry.a) ? "Correct! Daily question completed." : `Answer: ${LETTERS[qotd.entry.a] || qotd.entry.a + 1} (saved to Wrong bank)`}</p>` : ""}
+        </div>
+      `;
+      slot.querySelectorAll("[data-qo]").forEach((b) => {
+        b.onclick = () => {
+          const ch = Number(b.dataset.qo);
+          ansObj[String(qotd.entry.idx)] = ch;
+          recordQBankAnswer(pack.id, { kind: qotd.kind, slug: qotd.slug, idx: qotd.entry.idx }, qotd.entry, ch, qotd.entries, recordActivity);
+          draw();
+        };
+      });
+    };
+    draw();
+  }).catch(() => {});
 }
 
 function renderProfile(root) {
