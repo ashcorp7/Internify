@@ -130,27 +130,76 @@ function openLightbox(src) {
   lb.classList.remove("hidden");
   lb.onclick = () => lb.classList.add("hidden");
 }
-function openApkInstallGuide() {
-  const p = openModal(`
-    <h3>Install Internify Android APK</h3>
-    <p class="small muted mb-10">Direct download from this site · <strong>${APK_VERSION} · ${APK_SIZE}</strong> · Package: <code>com.ashcorp.internify</code></p>
-    <div class="install-step"><div class="install-num">1</div><div>Tap <strong>Download APK (${APK_SIZE})</strong> below to save <code>Internify.apk</code> to your Android phone or tablet.</div></div>
-    <div class="install-step"><div class="install-num">2</div><div>Open the downloaded file from your browser Downloads or Files app.</div></div>
-    <div class="install-step"><div class="install-num">3</div><div>If Android asks, allow <strong>"Install unknown apps"</strong> for your browser/Files app, then tap <strong>Install</strong> (or <strong>Update</strong> over an older version).</div></div>
-    <div class="install-step"><div class="install-num">4</div><div>All <strong>100 virtual patients</strong>, history wizard, exams, calculators &amp; diary work offline inside the app.</div></div>
-    <div class="card mt-10" style="padding:10px 12px;border-radius:12px;">
-      <p class="small" style="margin:0;"><strong>On iPhone / iPad (iOS Safari):</strong> Tap <strong>Share</strong> → <strong>Add to Home Screen</strong> to install Internify as an offline-ready web app.</p>
-    </div>
-    <p class="tiny mono muted mt-6" style="word-break:break-all;">SHA-256: ${APK_SHA256}</p>
-    <div class="grid-2 mt-10">
-      <a class="btn btn-primary" href="${APK_PATH}" download="Internify.apk">${Icons.download} Download APK</a>
-      <button id="ik-close" class="btn btn-outline">Close</button>
-    </div>
-    <button id="ik-sha" class="btn btn-outline btn-sm btn-full mt-6">Copy SHA-256 checksum</button>
-  `);
-  p.querySelector("#ik-close").onclick = closeModal;
-  p.querySelector("#ik-sha").onclick = () => copyText(APK_SHA256);
+function isStandaloneApp() {
+  return Boolean(
+    window.matchMedia?.("(display-mode: standalone)")?.matches ||
+    window.matchMedia?.("(display-mode: fullscreen)")?.matches ||
+    window.navigator.standalone === true
+  );
 }
+
+function isIOSDevice() {
+  const ua = navigator.userAgent || "";
+  return /iPad|iPhone|iPod/.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+}
+
+function isIOSInAppOrOtherBrowser() {
+  if (!isIOSDevice()) return false;
+  const ua = navigator.userAgent || "";
+  return /CriOS|FxiOS|EdgiOS|OPiOS|Instagram|FBAN|FBAV|WhatsApp|Line\/|GSA\//.test(ua);
+}
+
+const IOS_SHARE_SVG = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-3px;color:var(--tint);"><path d="M12 3v12"/><path d="M8 7l4-4 4 4"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg>`;
+const IOS_ADD_SVG = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-3px;color:var(--tint);"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M12 8v8M8 12h8"/></svg>`;
+
+function openInstallGuide(preferredTab = "") {
+  let tab = preferredTab || (isIOSDevice() ? "ios" : "android");
+  const draw = () => {
+    const isIos = tab === "ios";
+    const nonSafari = isIOSInAppOrOtherBrowser();
+    const p = openModal(`
+      <h3>${isIos ? "Install Internify on iPhone / iPad" : "Install Internify Android APK"}</h3>
+      <div class="grid-2 mb-10" style="gap:6px;">
+        <button id="ig-tab-ios" class="btn ${isIos ? "btn-primary" : "btn-outline"} btn-sm">iPhone / iPad (iOS)</button>
+        <button id="ig-tab-and" class="btn ${!isIos ? "btn-primary" : "btn-outline"} btn-sm">Android APK</button>
+      </div>
+      ${isIos ? `
+        <p class="small muted mb-10">Install Internify right on your iOS Home Screen — full-screen, fast, and works offline (no App Store needed).</p>
+        ${nonSafari ? `
+          <div class="card warn mb-10" style="padding:9px 11px;">
+            <span class="small"><strong>Open in Safari first:</strong> You&rsquo;re viewing this in another browser. Tap the menu/share icon and choose <strong>Open in Safari</strong> to see <em>Add to Home Screen</em>.</span>
+          </div>
+        ` : ""}
+        <div class="install-step"><div class="install-num">1</div><div>Open this site in <strong>Safari</strong> on your iPhone or iPad.</div></div>
+        <div class="install-step"><div class="install-num">2</div><div>Tap the <strong>Share</strong> icon ${IOS_SHARE_SVG} at the bottom of Safari (top-right on iPad).</div></div>
+        <div class="install-step"><div class="install-num">3</div><div>Scroll down the share sheet and tap <strong>Add to Home Screen</strong> ${IOS_ADD_SVG}.</div></div>
+        <div class="install-step" style="border-bottom:0;"><div class="install-num">4</div><div>Keep the name <strong>Internify</strong> and tap <strong>Add</strong> (top-right). Launch it from your Home Screen — it runs full-screen offline and hides install prompts automatically.</div></div>
+        <button id="ig-copy-url" class="btn btn-outline btn-sm btn-full mt-10">Copy website link for Safari</button>
+        <button id="ik-close" class="btn btn-primary btn-full mt-6">Got it</button>
+      ` : `
+        <p class="small muted mb-10">Direct download from this site · <strong>${APK_VERSION} · ${APK_SIZE}</strong> · Package: <code>com.ashcorp.internify</code></p>
+        <div class="install-step"><div class="install-num">1</div><div>Tap <strong>Download APK (${APK_SIZE})</strong> below to save <code>Internify.apk</code> to your Android phone or tablet.</div></div>
+        <div class="install-step"><div class="install-num">2</div><div>Open the downloaded file from your browser Downloads or Files app.</div></div>
+        <div class="install-step"><div class="install-num">3</div><div>If Android asks, allow <strong>&ldquo;Install unknown apps&rdquo;</strong> for your browser/Files app, then tap <strong>Install</strong> (or <strong>Update</strong> over an older version).</div></div>
+        <div class="install-step" style="border-bottom:0;"><div class="install-num">4</div><div>All <strong>100 virtual patients</strong>, history wizard, DxML v2.0, exams, calculators &amp; diary work offline inside the app.</div></div>
+        <p class="tiny mono muted mt-6" style="word-break:break-all;">SHA-256: ${APK_SHA256}</p>
+        <div class="grid-2 mt-10">
+          <a class="btn btn-primary" href="${APK_PATH}" download="Internify.apk">${Icons.download} Download APK</a>
+          <button id="ik-close" class="btn btn-outline">Close</button>
+        </div>
+        <button id="ik-sha" class="btn btn-outline btn-sm btn-full mt-6">Copy SHA-256 checksum</button>
+      `}
+    `);
+    p.querySelector("#ig-tab-ios").onclick = () => { tab = "ios"; draw(); };
+    p.querySelector("#ig-tab-and").onclick = () => { tab = "android"; draw(); };
+    p.querySelector("#ik-close").onclick = closeModal;
+    p.querySelector("#ik-sha")?.addEventListener("click", () => copyText(APK_SHA256));
+    p.querySelector("#ig-copy-url")?.addEventListener("click", () => copyText(`${location.origin}${location.pathname}`));
+  };
+  draw();
+}
+
+const openApkInstallGuide = () => openInstallGuide();
 
 function toggleTheme() {
   Store.setDark(!Store.isDark());
@@ -194,7 +243,14 @@ function renderChrome(isWelcome) {
   topbar.classList.remove("hidden");
   bottom.classList.remove("hidden");
 
+  const standalone = isStandaloneApp();
+  const isIos = isIOSDevice();
   const showBack = Boolean(subId) || ["data", "exam"].includes(route);
+  const topPill = standalone
+    ? ""
+    : isIos
+      ? `<button id="tb-install-ios" class="apk-pill-btn" title="Install Internify on iPhone / iPad">${Icons.download}<span>Install</span></button>`
+      : `<a class="apk-pill-btn" href="${APK_PATH}" download="Internify.apk" title="Download Internify Android APK (${APK_VERSION})">${Icons.download}<span>APK</span></a>`;
   topbar.innerHTML = `
     <div class="topbar-inner">
       ${showBack ? `<button id="tb-back" class="icon-btn" aria-label="Back">${Icons.back}</button>` : ""}
@@ -202,7 +258,7 @@ function renderChrome(isWelcome) {
         <img class="brand-logo" src="assets/ic_brand.png" alt="Internify" />
         <span class="brand-text"><strong>internify</strong><span>by ashcorp</span></span>
       </button>
-      <a class="apk-pill-btn" href="${APK_PATH}" download="Internify.apk" title="Download Internify Android APK (${APK_VERSION})">${Icons.download}<span>APK</span></a>
+      ${topPill}
       <button id="tb-theme" class="icon-btn" aria-label="Toggle theme">${Store.isDark() ? Icons.sun : Icons.moon}</button>
       <button id="tb-menu" class="icon-btn" aria-label="Menu">${Icons.menu}</button>
     </div>
@@ -212,6 +268,7 @@ function renderChrome(isWelcome) {
     else navigate("home", "");
   });
   topbar.querySelector("#tb-home").onclick = () => navigate("home", "");
+  topbar.querySelector("#tb-install-ios")?.addEventListener("click", () => openInstallGuide("ios"));
   topbar.querySelector("#tb-theme").onclick = toggleTheme;
   topbar.querySelector("#tb-menu").onclick = openMenu;
 
@@ -236,18 +293,23 @@ function renderChrome(isWelcome) {
 }
 
 function openMenu() {
+  const standalone = isStandaloneApp();
+  const isIos = isIOSDevice();
   const items = [
     ["Home", () => navigate("home")],
     ["History (EN/HI/MR)", () => navigate("history")],
     ["ML Diagnosis Correlator", () => navigate("dx")],
-    ["QBank (Premium — coming soon)", () => navigate("qbank")],
+    ["QBank (Premium packs)", () => navigate("qbank")],
     ["Virtual patients (100 cases)", () => navigate("patients")],
     ["Clinical examination", () => navigate("exam")],
     ["Calculators (15)", () => navigate("calc")],
     ["Diary: Logbook", () => navigate("logbook")],
     ["Diary: Duty & roster", () => navigate("duty")],
     ["Profile & backup", () => navigate("data")],
-    [`Download Android APK (${APK_VERSION} · ${APK_SIZE})`, () => openApkInstallGuide()],
+    ...(standalone ? [] : [[
+      isIos ? "Install on iPhone / iPad (iOS)" : `Download Android APK (${APK_VERSION} · ${APK_SIZE})`,
+      () => openInstallGuide(isIos ? "ios" : "android")
+    ]]),
     [Store.isDark() ? "Switch to light mode" : "Switch to dark mode", toggleTheme]
   ];
   const p = openModal(`
@@ -266,6 +328,13 @@ function openMenu() {
 function renderWelcome(root) {
   const me = Store.getObj("me");
   const curYr = YEAR_OPTIONS.some((y) => y.id === me.year) ? me.year : "";
+  const standalone = isStandaloneApp();
+  const isIos = isIOSDevice();
+  const welcomeInstallBtn = standalone
+    ? ""
+    : isIos
+      ? `<button id="w-install-ios" class="w-alt-btn">${Icons.download} Install iOS</button>`
+      : `<a class="w-alt-btn" href="${APK_PATH}" download="Internify.apk">${Icons.download} Get APK</a>`;
   root.innerHTML = `
     <div class="welcome-layout">
       <div class="lamp-col">
@@ -290,9 +359,9 @@ function renderWelcome(root) {
         </select>
         <button id="w-start" class="w-cta">${route === "welcome" && isSetupReady() ? "Save &amp; continue  →" : "Start learning  →"}</button>
         <div class="w-divider">OR</div>
-        <div class="w-alt-row">
+        <div class="w-alt-row" style="${standalone ? "grid-template-columns:1fr;" : ""}">
           <button id="w-restore" class="w-alt-btn">${route === "welcome" && isSetupReady() ? "Back to profile" : "Restore backup"}</button>
-          <a class="w-alt-btn" href="${APK_PATH}" download="Internify.apk">${Icons.download} Get APK</a>
+          ${welcomeInstallBtn}
         </div>
         <div class="w-ash"><img src="assets/ic_ashcorp_logo.png" alt="AshCorp" /></div>
       </div>
@@ -308,6 +377,7 @@ function renderWelcome(root) {
     navigate("home", "");
   };
   root.querySelector("#w-restore").onclick = () => navigate("data", "");
+  root.querySelector("#w-install-ios")?.addEventListener("click", () => openInstallGuide("ios"));
 }
 
 async function renderHome(root) {
@@ -368,6 +438,16 @@ async function renderHome(root) {
 
     <div id="hm-qotd"></div>
 
+    ${isStandaloneApp() ? "" : isIOSDevice() ? `
+    <div class="apk-banner">
+      <div>
+        <h3>Install on iPhone / iPad</h3>
+        <p>Add Internify to your Home Screen · Full-screen &amp; offline</p>
+      </div>
+      <div class="apk-banner-actions">
+        <button id="hm-apk-help" class="btn btn-cyan btn-sm">${Icons.download} How to install</button>
+      </div>
+    </div>` : `
     <div class="apk-banner">
       <div>
         <h3>Get the Android App</h3>
@@ -377,7 +457,7 @@ async function renderHome(root) {
         <a class="btn btn-cyan btn-sm" href="${APK_PATH}" download="Internify.apk">${Icons.download} Download APK</a>
         <button id="hm-apk-help" class="btn btn-glass btn-sm">How to install</button>
       </div>
-    </div>
+    </div>`}
 
     <div class="sec-head"><h2>Other tools</h2></div>
     <hr class="divider" />
@@ -411,7 +491,7 @@ async function renderHome(root) {
   root.querySelector("#hm-hx").onclick = () => navigate("history", "");
   root.querySelector("#hm-exam").onclick = () => navigate("exam", "");
   root.querySelector("#hm-pts").onclick = () => navigate("patients", "");
-  root.querySelector("#hm-apk-help").onclick = openApkInstallGuide;
+  root.querySelector("#hm-apk-help")?.addEventListener("click", () => openInstallGuide(isIOSDevice() ? "ios" : "android"));
   root.querySelectorAll("[data-r]").forEach((b) => {
     b.onclick = () => navigate(b.dataset.r, "");
   });
@@ -519,14 +599,20 @@ function renderProfile(root) {
       <button id="pr-theme" class="btn btn-outline btn-sm">${Store.isDark() ? "Switch to light" : "Switch to dark"}</button>
     </div>
 
+    ${isStandaloneApp() ? "" : isIOSDevice() ? `
+    <div class="card accent">
+      <strong style="font-size:16px;display:block;margin-bottom:4px;">Install on iPhone / iPad (iOS)</strong>
+      <p class="small muted mb-10" style="margin-top:0;">Add Internify to your iOS Home Screen for full-screen, offline access — no App Store needed.</p>
+      <button id="pr-apk-help" class="btn btn-primary btn-full">${Icons.download} iOS install tutorial</button>
+    </div>` : `
     <div class="card accent">
       <strong style="font-size:16px;display:block;margin-bottom:4px;">Android App (APK)</strong>
-      <p class="small muted mb-10" style="margin-top:0;">Install Internify ${APK_VERSION} (${APK_SIZE}) directly on your Android device — offline 100 patients, history wizard, exams, calculators &amp; more.</p>
+      <p class="small muted mb-10" style="margin-top:0;">Install Internify ${APK_VERSION} (${APK_SIZE}) directly on your Android device — offline 100 patients, history wizard, DxML v2.0, exams, calculators &amp; more.</p>
       <div class="grid-2">
         <a class="btn btn-primary" href="${APK_PATH}" download="Internify.apk">${Icons.download} Download APK</a>
         <button id="pr-apk-help" class="btn btn-outline">Install guide</button>
       </div>
-    </div>
+    </div>`}
 
     <div class="card">
       <strong style="font-size:16px;display:block;margin-bottom:4px;">Backup &amp; restore</strong>
@@ -561,7 +647,7 @@ function renderProfile(root) {
     renderProfile(root);
   };
   root.querySelector("#pr-theme").onclick = toggleTheme;
-  root.querySelector("#pr-apk-help").onclick = openApkInstallGuide;
+  root.querySelector("#pr-apk-help")?.addEventListener("click", () => openInstallGuide(isIOSDevice() ? "ios" : "android"));
   root.querySelector("#bk-dl").onclick = () => Formats.downloadFile("ashintern-backup.json", "application/json", Store.exportBackupJson());
   root.querySelector("#bk-cp").onclick = () => copyText(Store.exportBackupJson());
   root.querySelector("#bk-file").onchange = async (e) => {
@@ -634,6 +720,7 @@ async function boot() {
     if (document.hidden) flushStudyTime();
     else resumedAt = Date.now();
   });
+  window.matchMedia?.("(display-mode: standalone)")?.addEventListener?.("change", () => render(false));
   playSplash();
   try {
     await AppData.init();
