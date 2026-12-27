@@ -1,0 +1,70 @@
+// Internify offline-ready service worker (GitHub Pages subpath safe)
+const CACHE_NAME = "internify-v1.10-pwa";
+const APP_SHELL = [
+  "./",
+  "./index.html",
+  "./manifest.json",
+  "./css/styles.css",
+  "./assets/apple-touch-icon.png",
+  "./assets/ic_ashcorp_logo.png",
+  "./assets/ic_brand.png",
+  "./assets/icon.png",
+  "./js/app.js",
+  "./js/data.js",
+  "./js/dx.js",
+  "./js/engine.js",
+  "./js/history.js",
+  "./js/icons.js",
+  "./js/lamp.js",
+  "./js/ml_engine.js",
+  "./js/patients.js",
+  "./js/qbank.js",
+  "./js/splash.js",
+  "./js/store.js",
+  "./js/tools.js",
+  "./data/dx_model.json",
+  "./data/history.json",
+  "./data/patients.json"
+];
+
+self.addEventListener("install", (event) => {
+  event.waitUntil(
+    caches.open(CACHE_NAME)
+      .then((cache) => cache.addAll(APP_SHELL))
+      .then(() => self.skipWaiting())
+  );
+});
+
+self.addEventListener("activate", (event) => {
+  event.waitUntil(
+    caches.keys()
+      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k))))
+      .then(() => self.clients.claim())
+  );
+});
+
+self.addEventListener("fetch", (event) => {
+  const req = event.request;
+  if (req.method !== "GET") return;
+
+  const url = new URL(req.url);
+  // Never intercept APK downloads or non-HTTP requests
+  if (url.protocol !== "http:" && url.protocol !== "https:") return;
+  if (url.pathname.includes("/downloads/") || url.pathname.endsWith(".apk")) return;
+
+  // Same-origin app shell & data: network-first so updates arrive immediately when online,
+  // with cached fallback for offline PWA usage on iOS and Android.
+  if (url.origin === self.location.origin) {
+    event.respondWith(
+      fetch(req)
+        .then((res) => {
+          if (res && res.ok) {
+            const copy = res.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(req, copy));
+          }
+          return res;
+        })
+        .catch(() => caches.match(req).then((hit) => hit || (req.mode === "navigate" ? caches.match("./index.html") : undefined)))
+    );
+  }
+});

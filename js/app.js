@@ -12,9 +12,9 @@ import { renderExams, renderCalcs, renderLogbook, renderDuty, pauseExamTimer } f
 
 const GOAL_MINS = 15;
 const APK_PATH = "downloads/Internify.apk";
-const APK_VERSION = "v1.9";
+const APK_VERSION = "v1.10";
 const APK_SIZE = "9.6 MB";
-const APK_SHA256 = "8f24243f8e5487ce6d693181a278099a642f883f3252cb1bce3e5b5a0be7e9c4";
+const APK_SHA256 = "50147866bae2047f3123e65f6db27c13f7d9801c03b082586a5fa7bdf8c1a69f";
 const STUDY_ROUTES = new Set(["history", "dx", "exam", "patients"]);
 
 const esc = Formats.esc;
@@ -136,7 +136,10 @@ function openApkInstallGuide() {
     <div class="install-step"><div class="install-num">1</div><div>Tap <strong>Download APK (${APK_SIZE})</strong> below to save <code>Internify.apk</code> to your Android phone or tablet.</div></div>
     <div class="install-step"><div class="install-num">2</div><div>Open the downloaded file from your browser Downloads or Files app.</div></div>
     <div class="install-step"><div class="install-num">3</div><div>If Android asks, allow <strong>"Install unknown apps"</strong> for your browser/Files app, then tap <strong>Install</strong> (or <strong>Update</strong> over an older version).</div></div>
-    <div class="install-step" style="border-bottom:0;"><div class="install-num">4</div><div>All <strong>100 virtual patients</strong>, history wizard, exams, calculators &amp; diary work offline inside the app.</div></div>
+    <div class="install-step"><div class="install-num">4</div><div>All <strong>100 virtual patients</strong>, history wizard, exams, calculators &amp; diary work offline inside the app.</div></div>
+    <div class="card mt-10" style="padding:10px 12px;border-radius:12px;">
+      <p class="small" style="margin:0;"><strong>On iPhone / iPad (iOS Safari):</strong> Tap <strong>Share</strong> → <strong>Add to Home Screen</strong> to install Internify as an offline-ready web app.</p>
+    </div>
     <p class="tiny mono muted mt-6" style="word-break:break-all;">SHA-256: ${APK_SHA256}</p>
     <div class="grid-2 mt-10">
       <a class="btn btn-primary" href="${APK_PATH}" download="Internify.apk">${Icons.download} Download APK</a>
@@ -595,6 +598,9 @@ async function boot() {
     return;
   }
   render(true);
+  if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1")) {
+    navigator.serviceWorker.register("./sw.js").catch(() => {});
+  }
 }
 
 boot();
