@@ -1,9 +1,9 @@
 {
-  "versionCode": 16,
-  "versionName": "1.15",
+  "versionCode": 17,
+  "versionName": "1.16",
   "apkUrl": "https://ashcorp7.github.io/Internify/downloads/Internify.apk",
   "size": "1.7 MB",
-  "sha256": "19177d8f487cce2349c018684aeeb355297f7427488e7dc3377ac7aa8368ad6c",
-  "releaseNotes": "Updated splash screen animation featuring the real Internify logo (removed old AI monogram), with spring-in glow, pulse ring, shimmer glint, and ECG sweep.",
+  "sha256": "947403e6bb866cd4b2de763ed9dffd3a5f33543103c83756a6ad28db40b22e3f",
+  "releaseNotes": "Updated QBank pack purchase contact to Telegram (@jackofall3318) with one-tap copy.",
   "updatedAt": "2026-12-27"
 }

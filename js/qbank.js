@@ -163,13 +163,16 @@ function renderLockedScreen(root, ctx, rerender) {
       </div>
 
       <div class="card plain" style="text-align:left;max-width:460px;margin:0 auto 16px;">
-        <div class="tiny muted" style="font-weight:700;letter-spacing:0.06em;margin-bottom:6px;">DON&rsquo;T HAVE A PACK YET?</div>
-        <p class="small muted" style="margin:0 0 8px;line-height:1.5;">
-          QBank packs are sold directly by AshCorp. Reach out to purchase subject packs, PYQ sets, or complete MBBS bundles.
+        <div class="tiny" style="font-weight:700;letter-spacing:0.06em;margin-bottom:6px;color:var(--gold);">DON&rsquo;T HAVE A PACK YET?</div>
+        <p class="small muted" style="margin:0 0 10px;line-height:1.5;">
+          Message us on Telegram (<strong>@jackofall3318</strong>) to purchase year-wise packs (1st&ndash;Final Prof) or the complete 19-subject bundle.
         </p>
         <div class="row" style="gap:8px;flex-wrap:wrap;">
-          <a class="btn btn-outline btn-sm" href="mailto:ashcorp310@gmail.com?subject=Internify%20QBank%20Pack%20Purchase">Email AshCorp</a>
-          <a class="btn btn-outline btn-sm" href="https://www.instagram.com/ashcorp._?knvt=dGk0dDBsN3cxNWw2" target="_blank" rel="noopener noreferrer">Instagram @ashcorp._</a>
+          <a class="btn btn-primary btn-sm flex-1" href="https://t.me/jackofall3318" target="_blank" rel="noopener noreferrer" style="display:inline-flex;align-items:center;justify-content:center;gap:6px;">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 2L11 13"/><path d="M22 2L15 22L11 13L2 9L22 2Z"/></svg>
+            <span>Telegram @jackofall3318</span>
+          </a>
+          <button id="qb-copy-tg" class="btn btn-outline btn-sm" type="button">Copy</button>
         </div>
       </div>
 
@@ -181,6 +184,7 @@ function renderLockedScreen(root, ctx, rerender) {
   `;
 
   bindImportButton(root, "#qb-import-btn", "#qb-file-input", rerender, ctx);
+  root.querySelector("#qb-copy-tg").onclick = () => ctx.copyText("@jackofall3318");
   root.querySelector("#qb-go-pts").onclick = () => ctx.navigate("patients", "");
   root.querySelector("#qb-go-hx").onclick = () => ctx.navigate("history", "");
 }
