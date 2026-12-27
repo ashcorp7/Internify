@@ -984,7 +984,7 @@ export function renderLogbook(root, ctx) {
     </div>
 
     <div class="sec-head anim-in stagger-2"><h2>Quick-log templates</h2></div>
-    <div class="chip-strip anim-in stagger-2">
+    <div class="row-wrap mb-10 anim-in stagger-2">
       ${QUICK_LOGS.map((q, i) => `<button class="chip" data-qlog="${i}">${esc(q.title)}</button>`).join("")}
     </div>
 
