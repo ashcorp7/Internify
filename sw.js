@@ -1,5 +1,5 @@
 // Internify offline-ready service worker (GitHub Pages subpath safe)
-const CACHE_NAME = "internify-v1.18b-pwa";
+const CACHE_NAME = "internify-v1.19-pwa";
 const APP_SHELL = [
   "./",
   "./index.html",
@@ -25,6 +25,21 @@ const APP_SHELL = [
   "./assets/exam_cns.png",
   "./assets/diary_goals.png",
   "./assets/diary_reminder.png",
+  "./assets/calc_bmi.png",
+  "./assets/calc_bsa.png",
+  "./assets/calc_egfr.png",
+  "./assets/calc_crcl.png",
+  "./assets/calc_calcium.png",
+  "./assets/calc_sodium.png",
+  "./assets/calc_aniongap.png",
+  "./assets/calc_map.png",
+  "./assets/calc_fluids.png",
+  "./assets/calc_drip.png",
+  "./assets/calc_parkland.png",
+  "./assets/calc_gcs.png",
+  "./assets/calc_curb.png",
+  "./assets/calc_edd.png",
+  "./assets/calc_childwt.png",
   "./js/app.js",
   "./js/data.js",
   "./js/dx.js",

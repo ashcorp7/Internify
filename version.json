@@ -1,9 +1,9 @@
 {
-  "versionCode": 18,
-  "versionName": "1.17",
+  "versionCode": 19,
+  "versionName": "1.18",
   "apkUrl": "https://ashcorp7.github.io/Internify/downloads/Internify.apk",
-  "size": "1.9 MB",
-  "sha256": "397894091a047370b571f6235bb223ad7e5c3d4e1a89a44546feb4ed27152a51",
-  "releaseNotes": "Redesigned Clinical Examination (General w/ PICKLE & Vitals + Systemic RS/CVS/Abdomen/CNS w/ step explanations), revamped Diary (Study Goals w/ progress ring, Duty Reminders & Shift Alerts, quick-log Logbook), and stylized Calculators with color-coded interpretations.",
+  "size": "2.2 MB",
+  "sha256": "68a4a021768bd80ded6825638309de262533cb5d125f447a23332c7d0fa9e3f4",
+  "releaseNotes": "15 custom illustrative calculator icons (scales, kidneys, IV drip, BP gauge, bone, balance, lungs, maternity calendar, infant) plus reworked Simulated Patients UI with hero stats, dept avatars, setting/score badges, 3-step encounter stepper, styled speaker bubbles, and clinical chart cards.",
   "updatedAt": "2026-12-27"
 }

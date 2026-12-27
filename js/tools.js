@@ -6,15 +6,6 @@ import { EXAMS, CALCS, CALC_CATEGORIES } from "./data.js";
 
 const esc = Formats.esc;
 
-// Crisp inline SVGs for calculator categories (no emojis)
-const CALC_ICONS = {
-  "Anthropometry": `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M9 14l2 2 4-4"/></svg>`,
-  "Renal & Labs": `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2v6l-5 9a4 4 0 0 0 3.5 6h7A4 4 0 0 0 19 17l-5-9V2"/><path d="M8.5 2h7"/><path d="M7 16h10"/></svg>`,
-  "Fluids & Vitals": `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.7C8 7.5 6 10.6 6 14a6 6 0 0 0 12 0c0-3.4-2-6.5-6-11.3z"/></svg>`,
-  "Scores": `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>`,
-  "OBG & Peds": `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M5 20a7 7 0 0 1 14 0"/></svg>`
-};
-
 const SUBJECT_OPTIONS = [
   "Anatomy", "Physiology", "Biochemistry",
   "Pathology", "Pharmacology", "Microbiology",
@@ -308,7 +299,7 @@ export function renderCalcs(root, subId, ctx) {
 
   const cardHtml = (c, idx, isMine) => `
     <button class="calc-card anim-in stagger-${Math.min(5, (idx % 5) + 1)}" style="--cc:${c.color};" data-cid="${c.id}">
-      <div class="calc-icon-tile">${CALC_ICONS[c.category] || CALC_ICONS["Scores"]}</div>
+      <img class="calc-img-tile" src="assets/calc_${esc(c.id)}.png" alt="" loading="lazy" />
       <div class="calc-card-body">
         <strong>${esc(c.name)}</strong>
         <span class="calc-card-formula">${esc(c.short || "")}</span>
@@ -373,7 +364,7 @@ function renderCalcDetail(root, id, ctx) {
   root.innerHTML = `
     <div style="--cc:${calc.color};">
       <div class="exam-detail-hero anim-in" style="--ex-c:${calc.color};">
-        <div class="calc-icon-tile" style="width:52px;height:52px;border-radius:14px;">${CALC_ICONS[calc.category] || CALC_ICONS["Scores"]}</div>
+        <img class="calc-img-hero" src="assets/calc_${esc(calc.id)}.png" alt="${esc(calc.name)}" />
         <div class="flex-1">
           <span class="calc-cat-tag" style="margin:0 0 3px;">${esc(calc.category)}</span>
           <h1>${esc(calc.name)}</h1>
