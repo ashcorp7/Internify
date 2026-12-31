@@ -1,5 +1,5 @@
 // Internify offline-ready service worker (GitHub Pages subpath safe)
-const CACHE_NAME = "internify-v1.19-pwa";
+const CACHE_NAME = "internify-v1.20-pwa";
 const APP_SHELL = [
   "./",
   "./index.html",

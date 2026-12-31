@@ -1,9 +1,9 @@
 {
-  "versionCode": 19,
-  "versionName": "1.18",
+  "versionCode": 20,
+  "versionName": "1.19",
   "apkUrl": "https://ashcorp7.github.io/Internify/downloads/Internify.apk",
   "size": "2.2 MB",
-  "sha256": "68a4a021768bd80ded6825638309de262533cb5d125f447a23332c7d0fa9e3f4",
-  "releaseNotes": "15 custom illustrative calculator icons (scales, kidneys, IV drip, BP gauge, bone, balance, lungs, maternity calendar, infant) plus reworked Simulated Patients UI with hero stats, dept avatars, setting/score badges, 3-step encounter stepper, styled speaker bubbles, and clinical chart cards.",
-  "updatedAt": "2026-12-27"
+  "sha256": "5e7dc880b874efc8ed3a749f819bd800cbc7e71a1db909be5d4305f0e12546b2",
+  "releaseNotes": "Added Gastric ulcer, Duodenal ulcer, and 58 more high-frequency Indian OPD diseases (559 condition entries / 554 unique diseases, 629 findings, 48 urgent red flags) plus 5 new EN/HI/MR distinguishing findings and retrained Diagnova v2.0 (72.5% Top-1 / 94.7% Top-3 mixed, 89.2% Top-1 multi-complaint).",
+  "updatedAt": "2026-12-31"
 }

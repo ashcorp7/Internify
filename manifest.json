@@ -2,7 +2,7 @@
   "id": "./",
   "name": "Internify by AshCorp",
   "short_name": "Internify",
-  "description": "MBBS clinical study companion: EN/HI/MR guided history taking, Diagnosis Finder (Diagnova v2.0) (499 conditions), 100 virtual patients, bedside calculators, clinical exams, logbook, duty calendar, and QBank (Premium packs).",
+  "description": "MBBS clinical study companion: EN/HI/MR guided history taking, Diagnosis Finder (Diagnova v2.0) (559 conditions), 100 virtual patients, bedside calculators, clinical exams, logbook, duty calendar, and QBank (Premium packs).",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

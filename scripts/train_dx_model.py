@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 """
 Train Diagnova v2.0 — calibrated, interpretable, offline ML diagnostic
-correlation engine for the expanded 499-entry (494 unique disease) / 624-finding
-/ 178-complaint clinical KB.
+correlation engine for the clinical KB (dynamically sized from history.json).
 
 Improvements over v1.0:
   • Semantic finding alias propagation (e.g. dm <-> x_dm, curdy <-> x_curdy,
@@ -593,7 +592,7 @@ def main():
     b1_multi = eval_rule(test_multi, conditions, comp_to_cids, "v1")
     b2_multi = eval_rule(test_multi, conditions, comp_to_cids, "v2", idf_map)
 
-    print("\n=== HELD-OUT TEST EVALUATION (499 entries / 494 unique diseases) ===")
+    print(f"\n=== HELD-OUT TEST EVALUATION ({n_conds} entries / {unique_names} unique diseases) ===")
     for label, m, b1, b2 in [
         ("Mixed", m_mixed, b1_mixed, b2_mixed),
         ("Partial", m_part, b1_part, b2_part),
